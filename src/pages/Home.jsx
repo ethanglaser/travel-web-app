@@ -1,0 +1,87 @@
+import { useState, useEffect } from 'react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
+import TravelMap from '../components/map/TravelMap'
+import { Filter } from 'lucide-react'
+
+const FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'visited', label: 'Visited' },
+  { value: 'planned', label: 'Planned' },
+]
+
+export default function Home() {
+  const { user } = useAuth()
+  const [pins, setPins] = useState([])
+  const [filter, setFilter] = useState('all')
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (!user) return
+    fetchPins()
+  }, [user])
+
+  async function fetchPins() {
+    const { data, error } = await supabase
+      .from('locations')
+      .select('*, trips(status, user_id)')
+      .eq('trips.user_id', user.id)
+
+    if (!error && data) {
+      setPins(
+        data.map(loc => ({
+          id: loc.id,
+          name: loc.name,
+          longitude: loc.longitude,
+          latitude: loc.latitude,
+          status: loc.trips?.status ?? 'visited',
+          date: loc.date,
+        }))
+      )
+    }
+    setLoading(false)
+  }
+
+  return (
+    <div className="h-full flex flex-col pb-16">
+      {/* Filter bar */}
+      <div className="flex items-center gap-2 px-4 py-2 bg-white border-b border-gray-100 z-10">
+        <Filter className="w-4 h-4 text-gray-400 shrink-0" />
+        <div className="flex gap-1">
+          {FILTERS.map(f => (
+            <button
+              key={f.value}
+              onClick={() => setFilter(f.value)}
+              className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${
+                filter === f.value
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex gap-3 text-xs text-gray-500">
+          <span className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-indigo-600 inline-block" /> Visited
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /> Planned
+          </span>
+        </div>
+      </div>
+
+      {/* Map */}
+      <div className="flex-1 relative">
+        {loading ? (
+          <div className="absolute inset-0 flex items-center justify-center text-gray-400">
+            Loading map…
+          </div>
+        ) : (
+          <TravelMap pins={pins} filter={filter} />
+        )}
+      </div>
+    </div>
+  )
+}

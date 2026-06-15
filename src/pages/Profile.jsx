@@ -1,0 +1,151 @@
+import { useState, useEffect } from 'react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
+import { MapPin, BookOpen, PenLine, LogOut, Edit3, Check } from 'lucide-react'
+
+export default function Profile() {
+  const { user, profile, setProfile } = useAuth()
+  const [stats, setStats] = useState({ posts: 0, plans: 0, locations: 0 })
+  const [editingUsername, setEditingUsername] = useState(false)
+  const [username, setUsername] = useState('')
+  const [bio, setBio] = useState('')
+  const [editingBio, setEditingBio] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (profile) {
+      setUsername(profile.username ?? '')
+      setBio(profile.bio ?? '')
+    }
+  }, [profile])
+
+  useEffect(() => {
+    if (user) fetchStats()
+  }, [user])
+
+  async function fetchStats() {
+    const [postsRes, plansRes, locsRes] = await Promise.all([
+      supabase.from('posts').select('id', { count: 'exact' }).eq('user_id', user.id),
+      supabase.from('plans').select('id', { count: 'exact' }).eq('user_id', user.id),
+      supabase.from('locations').select('id', { count: 'exact' }),
+    ])
+    setStats({
+      posts: postsRes.count ?? 0,
+      plans: plansRes.count ?? 0,
+      locations: locsRes.count ?? 0,
+    })
+  }
+
+  async function saveUsername() {
+    setSaving(true)
+    const { data, error } = await supabase
+      .from('profiles')
+      .upsert({ id: user.id, username, updated_at: new Date().toISOString() })
+      .select()
+      .single()
+    if (!error && data) setProfile(data)
+    setSaving(false)
+    setEditingUsername(false)
+  }
+
+  async function saveBio() {
+    setSaving(true)
+    const { data, error } = await supabase
+      .from('profiles')
+      .upsert({ id: user.id, bio, updated_at: new Date().toISOString() })
+      .select()
+      .single()
+    if (!error && data) setProfile(data)
+    setSaving(false)
+    setEditingBio(false)
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut()
+  }
+
+  const initials = profile?.username?.[0]?.toUpperCase() ?? user?.email?.[0]?.toUpperCase() ?? '?'
+
+  return (
+    <div className="h-full pb-16 overflow-y-auto">
+      <div className="max-w-2xl mx-auto px-4 py-4">
+        <div className="flex flex-col items-center py-6">
+          <div className="w-20 h-20 rounded-full bg-indigo-600 flex items-center justify-center text-white text-3xl font-bold mb-3">
+            {initials}
+          </div>
+
+          {editingUsername ? (
+            <div className="flex items-center gap-2 mb-1">
+              <input
+                value={username}
+                onChange={e => setUsername(e.target.value)}
+                className="border border-gray-300 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                placeholder="username"
+              />
+              <button onClick={saveUsername} disabled={saving} className="text-indigo-600 hover:text-indigo-700">
+                <Check className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 mb-1">
+              <span className="text-lg font-bold text-gray-900">
+                {profile?.username ? `@${profile.username}` : 'Set username'}
+              </span>
+              <button onClick={() => setEditingUsername(true)} className="text-gray-400 hover:text-gray-600">
+                <Edit3 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <p className="text-sm text-gray-500">{user?.email}</p>
+
+          {editingBio ? (
+            <div className="flex flex-col items-center gap-2 mt-2 w-full max-w-xs">
+              <textarea
+                value={bio}
+                onChange={e => setBio(e.target.value)}
+                rows={3}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+                placeholder="A short bio…"
+              />
+              <button onClick={saveBio} disabled={saving} className="text-sm bg-indigo-600 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-700 disabled:opacity-50">
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 mt-2">
+              <p className="text-sm text-gray-600 text-center max-w-xs">
+                {profile?.bio ?? 'Add a bio'}
+              </p>
+              <button onClick={() => setEditingBio(true)} className="text-gray-400 hover:text-gray-600 shrink-0">
+                <Edit3 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 mb-6">
+          {[
+            { icon: PenLine, label: 'Posts', value: stats.posts },
+            { icon: BookOpen, label: 'Plans', value: stats.plans },
+            { icon: MapPin, label: 'Places', value: stats.locations },
+          ].map(({ icon: Icon, label, value }) => (
+            <div key={label} className="bg-white rounded-xl border border-gray-200 p-3 text-center">
+              <Icon className="w-5 h-5 text-indigo-500 mx-auto mb-1" />
+              <p className="text-2xl font-bold text-gray-900">{value}</p>
+              <p className="text-xs text-gray-500">{label}</p>
+            </div>
+          ))}
+        </div>
+
+        <button
+          onClick={signOut}
+          className="w-full flex items-center justify-center gap-2 py-3 border border-red-200 text-red-600 rounded-xl hover:bg-red-50 transition-colors text-sm font-medium"
+        >
+          <LogOut className="w-4 h-4" />
+          Sign out
+        </button>
+      </div>
+    </div>
+  )
+}
