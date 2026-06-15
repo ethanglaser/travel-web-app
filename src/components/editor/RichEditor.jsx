@@ -35,7 +35,7 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
       Link.configure({ openOnClick: false }),
       Placeholder.configure({ placeholder }),
     ],
-    content,
+    content: content ?? null,
     onUpdate: ({ editor }) => onChange?.(editor.getJSON()),
   })
 
@@ -48,13 +48,39 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
     input.onchange = async () => {
       const file = input.files[0]
       if (!file) return
-      const path = `${user.id}/${Date.now()}-${file.name}`
+
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Image must be under 5 MB.')
+        return
+      }
+
+      const path = `${user.id}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`
       const { error } = await supabase.storage.from('post-media').upload(path, file)
-      if (error) { alert('Upload failed: ' + error.message); return }
+
+      if (error) {
+        if (error.message.includes('Bucket not found') || error.message.includes('bucket')) {
+          alert(
+            'Storage not set up yet.\n\nIn your Supabase dashboard:\n→ Storage → New bucket → name it "post-media" → enable Public\n\nThen try again, or use "Insert image URL" instead.'
+          )
+        } else {
+          alert('Upload failed: ' + error.message + '\n\nTry using "Insert image URL" instead.')
+        }
+        return
+      }
+
       const { data } = supabase.storage.from('post-media').getPublicUrl(path)
       editor.chain().focus().setImage({ src: data.publicUrl }).run()
     }
     input.click()
+  }
+
+  function handleImageUrl() {
+    const url = window.prompt('Paste an image URL:')
+    if (!url) return
+    if (!/^https?:\/\/.+\.(jpg|jpeg|png|gif|webp|svg)(\?.*)?$/i.test(url)) {
+      if (!window.confirm('This URL may not be an image. Insert anyway?')) return
+    }
+    editor.chain().focus().setImage({ src: url }).run()
   }
 
   function handleLink() {
@@ -65,7 +91,6 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
 
   return (
     <div className="border border-gray-200 rounded-xl overflow-hidden bg-white">
-      {/* Toolbar */}
       <div className="flex flex-wrap gap-0.5 p-2 border-b border-gray-100 bg-gray-50">
         <ToolbarButton onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="Bold">
           <Bold className="w-4 h-4" />
@@ -93,15 +118,32 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
         <ToolbarButton onClick={handleLink} active={editor.isActive('link')} title="Link">
           <LinkIcon className="w-4 h-4" />
         </ToolbarButton>
-        <ToolbarButton onClick={handleImageUpload} title="Image">
-          <ImageIcon className="w-4 h-4" />
-        </ToolbarButton>
+        <div className="relative group">
+          <ToolbarButton title="Insert image">
+            <ImageIcon className="w-4 h-4" />
+          </ToolbarButton>
+          <div className="absolute left-0 top-full mt-1 hidden group-hover:flex flex-col bg-white border border-gray-200 rounded-lg shadow-lg z-20 min-w-[160px] overflow-hidden">
+            <button
+              type="button"
+              onClick={handleImageUpload}
+              className="px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 text-left whitespace-nowrap"
+            >
+              Upload from device
+            </button>
+            <button
+              type="button"
+              onClick={handleImageUrl}
+              className="px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 text-left whitespace-nowrap border-t border-gray-100"
+            >
+              Insert image URL
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Editor area */}
       <EditorContent
         editor={editor}
-        className="prose prose-sm max-w-none p-4 min-h-[200px] focus:outline-none [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[180px] [&_.ProseMirror_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)] [&_.ProseMirror_p.is-editor-empty:first-child::before]:text-gray-400 [&_.ProseMirror_p.is-editor-empty:first-child::before]:float-left [&_.ProseMirror_p.is-editor-empty:first-child::before]:pointer-events-none"
+        className="prose prose-sm max-w-none p-4 min-h-[200px] focus:outline-none [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[180px] [&_.ProseMirror_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)] [&_.ProseMirror_p.is-editor-empty:first-child::before]:text-gray-400 [&_.ProseMirror_p.is-editor-empty:first-child::before]:float-left [&_.ProseMirror_p.is-editor-empty:first-child::before]:pointer-events-none [&_.ProseMirror_img]:rounded-lg [&_.ProseMirror_img]:max-w-full"
       />
     </div>
   )

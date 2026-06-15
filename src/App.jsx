@@ -8,6 +8,7 @@ import Post from './pages/Post'
 import Plan from './pages/Plan'
 import Feed from './pages/Feed'
 import Profile from './pages/Profile'
+import Blog from './pages/Blog'
 
 function AppRoutes() {
   const { session } = useAuth()
@@ -23,6 +24,7 @@ function AppRoutes() {
         <Route path="/plan" element={<Plan />} />
         <Route path="/feed" element={<Feed />} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/blog" element={<Blog />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <NavBar />

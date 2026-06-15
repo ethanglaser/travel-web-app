@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { MapPin, BookOpen, PenLine, LogOut, Edit3, Check } from 'lucide-react'
+import { MapPin, BookOpen, PenLine, LogOut, Edit3, Check, ScrollText } from 'lucide-react'
 
 export default function Profile() {
   const { user, profile, setProfile } = useAuth()
+  const navigate = useNavigate()
   const [stats, setStats] = useState({ posts: 0, plans: 0, locations: 0 })
   const [editingUsername, setEditingUsername] = useState(false)
   const [username, setUsername] = useState('')
@@ -137,6 +139,14 @@ export default function Profile() {
             </div>
           ))}
         </div>
+
+        <button
+          onClick={() => navigate('/blog')}
+          className="w-full flex items-center justify-center gap-2 py-3 border border-indigo-200 text-indigo-600 rounded-xl hover:bg-indigo-50 transition-colors text-sm font-medium mb-3"
+        >
+          <ScrollText className="w-4 h-4" />
+          View My Blog
+        </button>
 
         <button
           onClick={signOut}
