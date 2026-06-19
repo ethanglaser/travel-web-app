@@ -115,6 +115,23 @@ create policy "Users manage own follows" on public.follows for all using (auth.u
 -- ============================
 -- Storage bucket for media
 -- ============================
--- In Supabase Dashboard → Storage → Create bucket named "post-media" (public)
--- Then add this policy in Storage → Policies:
---   Allow authenticated users to upload: bucket_id = 'post-media' AND auth.role() = 'authenticated'
+-- In Supabase Dashboard → Storage → Create bucket named "post-media" (enable Public)
+-- Then run the policies below in a NEW SQL Editor query (separate from this file):
+
+create policy "Authenticated users can upload"
+on storage.objects for insert
+to authenticated
+with check (bucket_id = 'post-media');
+
+create policy "Public can read post-media"
+on storage.objects for select
+to public
+using (bucket_id = 'post-media');
+
+create policy "Users can delete own uploads"
+on storage.objects for delete
+to authenticated
+using (
+  bucket_id = 'post-media'
+  AND auth.uid()::text = (storage.foldername(name))[1]
+);

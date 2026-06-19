@@ -1,25 +1,39 @@
 import { useState } from 'react'
 import Map, { Marker, Popup, NavigationControl } from 'react-map-gl/mapbox'
-import { MapPin } from 'lucide-react'
+import { MapPin, CheckCircle2, Clock, X } from 'lucide-react'
 import 'mapbox-gl/dist/mapbox-gl.css'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
 
+const STATUS = {
+  visited: {
+    pinColor: '#4f46e5',
+    badge: 'bg-indigo-50 text-indigo-700',
+    border: 'border-indigo-400',
+    icon: CheckCircle2,
+    label: 'Visited',
+  },
+  planned: {
+    pinColor: '#f59e0b',
+    badge: 'bg-amber-50 text-amber-600',
+    border: 'border-amber-400',
+    icon: Clock,
+    label: 'Planned',
+  },
+}
+
+function formatMonthYear(dateStr) {
+  if (!dateStr) return null
+  // Add time to avoid timezone shift on date-only strings
+  const d = new Date(dateStr + 'T00:00:00')
+  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+}
+
 export default function TravelMap({ pins = [], filter = 'all' }) {
-  const [viewState, setViewState] = useState({
-    longitude: 10,
-    latitude: 20,
-    zoom: 1.5,
-  })
+  const [viewState, setViewState] = useState({ longitude: 10, latitude: 20, zoom: 1.5 })
   const [selectedPin, setSelectedPin] = useState(null)
 
-  const filtered = pins.filter(p => {
-    if (filter === 'all') return true
-    return p.status === filter
-  })
-
-  const pinColor = status =>
-    status === 'visited' ? '#4f46e5' : status === 'planned' ? '#f59e0b' : '#6b7280'
+  const filtered = pins.filter(p => filter === 'all' || p.status === filter)
 
   return (
     <Map
@@ -32,46 +46,87 @@ export default function TravelMap({ pins = [], filter = 'all' }) {
     >
       <NavigationControl position="top-right" />
 
-      {filtered.map(pin => (
-        <Marker
-          key={pin.id}
-          longitude={pin.longitude}
-          latitude={pin.latitude}
-          anchor="bottom"
-          onClick={e => {
-            e.originalEvent.stopPropagation()
-            setSelectedPin(pin)
-          }}
-        >
-          <div className="cursor-pointer transform hover:scale-110 transition-transform">
-            <MapPin
-              className="w-6 h-6 drop-shadow-md"
-              style={{ color: pinColor(pin.status) }}
-              fill={pinColor(pin.status)}
-            />
-          </div>
-        </Marker>
-      ))}
+      {filtered.map(pin => {
+        const s = STATUS[pin.status] ?? STATUS.visited
+        return (
+          <Marker
+            key={pin.id}
+            longitude={pin.longitude}
+            latitude={pin.latitude}
+            anchor="bottom"
+            onClick={e => {
+              e.originalEvent.stopPropagation()
+              setSelectedPin(pin)
+            }}
+          >
+            <div className="cursor-pointer group">
+              {/* Pulse ring on hover */}
+              <div
+                className="relative flex items-center justify-center"
+                style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.25))' }}
+              >
+                <MapPin
+                  className="w-7 h-7 transition-transform group-hover:scale-125 group-hover:-translate-y-0.5"
+                  style={{ color: s.pinColor }}
+                  fill={s.pinColor}
+                  strokeWidth={1.5}
+                  stroke="white"
+                />
+              </div>
+            </div>
+          </Marker>
+        )
+      })}
 
-      {selectedPin && (
-        <Popup
-          longitude={selectedPin.longitude}
-          latitude={selectedPin.latitude}
-          anchor="bottom"
-          offset={28}
-          onClose={() => setSelectedPin(null)}
-          closeButton={true}
-          className="z-10"
-        >
-          <div className="p-1 min-w-[140px]">
-            <p className="font-semibold text-gray-900 text-sm">{selectedPin.name}</p>
-            <p className="text-xs text-gray-500 mt-0.5 capitalize">{selectedPin.status}</p>
-            {selectedPin.date && (
-              <p className="text-xs text-gray-400 mt-0.5">{selectedPin.date}</p>
-            )}
-          </div>
-        </Popup>
-      )}
+      {selectedPin && (() => {
+        const s = STATUS[selectedPin.status] ?? STATUS.visited
+        const Icon = s.icon
+        const date = formatMonthYear(selectedPin.date)
+
+        return (
+          <Popup
+            longitude={selectedPin.longitude}
+            latitude={selectedPin.latitude}
+            anchor="bottom"
+            offset={30}
+            onClose={() => setSelectedPin(null)}
+            closeButton={false}
+            className="wm-popup"
+          >
+            {/* Colored top accent bar */}
+            <div className={`h-1 w-full ${s.border.replace('border-', 'bg-')}`} />
+
+            <div className="px-3.5 py-3">
+              {/* Location name + close */}
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-semibold text-gray-900 text-sm leading-snug flex-1">
+                  {selectedPin.name}
+                </p>
+                <button
+                  onClick={() => setSelectedPin(null)}
+                  className="text-gray-300 hover:text-gray-500 mt-0.5 shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* Status badge + date */}
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
+                <span className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full ${s.badge}`}>
+                  <Icon className="w-3 h-3" />
+                  {s.label}
+                </span>
+                {date && (
+                  <span className="text-xs text-gray-400 flex items-center gap-1">
+                    <span className="w-1 h-1 rounded-full bg-gray-300 inline-block" />
+                    {date}
+                  </span>
+                )}
+              </div>
+            </div>
+          </Popup>
+        )
+      })()}
     </Map>
   )
 }

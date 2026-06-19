@@ -12,3 +12,21 @@ html, body, #root {
   padding: 0;
   font-family: 'Inter', system-ui, sans-serif;
 }
+
+/* Wandermap pin popup — strip Mapbox defaults, let our card take over */
+.wm-popup .mapboxgl-popup-content {
+  padding: 0;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  min-width: 170px;
+  max-width: 240px;
+}
+
+.wm-popup .mapboxgl-popup-tip {
+  border-top-color: white;
+}
+
+.wm-popup .mapboxgl-popup-close-button {
+  display: none;
+}
