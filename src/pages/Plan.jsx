@@ -2,66 +2,258 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import RichEditor from '../components/editor/RichEditor'
-import { PlusCircle, MapPin, ChevronDown, ChevronUp, Trash2, Calendar } from 'lucide-react'
+import StopCard from '../components/plan/StopCard'
+import { formatCostRange, sumBudgetItems } from '../lib/formatCurrency'
+import { DEFAULT_BUDGET_CATEGORIES } from '../lib/planCategories'
+import { PlusCircle, ChevronDown, ChevronUp, Trash2, Calendar, Users } from 'lucide-react'
+
+function sortPlan(plan) {
+  const stops = [...(plan.plan_stops ?? [])]
+    .sort((a, b) => a.order_index - b.order_index)
+    .map(s => ({
+      ...s,
+      plan_budget_items: [...(s.plan_budget_items ?? [])].sort((a, b) => a.order_index - b.order_index),
+      highlights: [...(s.highlights ?? [])].sort((a, b) => a.order_index - b.order_index),
+    }))
+  return { ...plan, plan_stops: stops }
+}
+
+function planTotal(plan) {
+  return (plan.plan_stops ?? []).reduce((acc, s) => {
+    const { min, max } = sumBudgetItems(s.plan_budget_items ?? [])
+    return { min: acc.min + min, max: acc.max + max }
+  }, { min: 0, max: 0 })
+}
+
+function planDateRange(plan) {
+  const dates = (plan.plan_stops ?? []).flatMap(s => [s.start_date, s.end_date]).filter(Boolean).sort()
+  if (dates.length === 0) return null
+  const fmt = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  return dates.length > 1 ? `${fmt(dates[0])} – ${fmt(dates[dates.length - 1])}` : fmt(dates[0])
+}
 
 export default function Plan() {
   const { user } = useAuth()
   const [plans, setPlans] = useState([])
   const [showForm, setShowForm] = useState(false)
   const [title, setTitle] = useState('')
-  const [destination, setDestination] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const [content, setContent] = useState(null)
+  const [travelers, setTravelers] = useState(1)
   const [saving, setSaving] = useState(false)
   const [expandedId, setExpandedId] = useState(null)
+  const [overviewOpenId, setOverviewOpenId] = useState(null)
 
   useEffect(() => {
     if (user) fetchPlans()
   }, [user])
 
   async function fetchPlans() {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('plans')
-      .select('*')
+      .select('*, plan_stops(*, locations(name, latitude, longitude), plan_budget_items(*), highlights(*))')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
-    if (data) setPlans(data)
+    if (error) console.error('fetchPlans failed:', error)
+    if (data) setPlans(data.map(sortPlan))
   }
 
-  async function handleSubmit(e) {
+  function updatePlanState(planId, fn) {
+    setPlans(prev => prev.map(p => (p.id === planId ? fn(p) : p)))
+  }
+
+  async function handleCreatePlan(e) {
     e.preventDefault()
     setSaving(true)
 
+    const { data: trip, error: tripError } = await supabase
+      .from('trips')
+      .insert({ user_id: user.id, title, status: 'planned' })
+      .select()
+      .single()
+    if (tripError) { alert(tripError.message); setSaving(false); return }
+
     const { error } = await supabase.from('plans').insert({
-      user_id: user.id,
-      title,
-      destination,
-      start_date: startDate || null,
-      end_date: endDate || null,
-      content,
+      user_id: user.id, title, trip_id: trip.id, travelers,
     })
 
     if (error) alert(error.message)
     else {
-      setShowForm(false)
-      setTitle(''); setDestination(''); setStartDate(''); setEndDate(''); setContent(null)
+      setShowForm(false); setTitle(''); setTravelers(1)
       fetchPlans()
     }
     setSaving(false)
   }
 
-  async function deletePlan(planId) {
+  async function deletePlan(plan) {
     if (!confirm('Delete this plan?')) return
-    await supabase.from('plans').delete().eq('id', planId)
-    setPlans(plans.filter(p => p.id !== planId))
+    await supabase.from('plans').delete().eq('id', plan.id)
+    if (plan.trip_id) await supabase.from('trips').delete().eq('id', plan.trip_id)
+    setPlans(plans.filter(p => p.id !== plan.id))
   }
 
-  function formatDateRange(start, end) {
-    const fmt = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    if (start && end) return `${fmt(start)} – ${fmt(end)}`
-    if (start) return `From ${fmt(start)}`
-    return null
+  async function updateOverview(plan, content) {
+    updatePlanState(plan.id, p => ({ ...p, content }))
+    await supabase.from('plans').update({ content }).eq('id', plan.id)
+  }
+
+  async function updateTravelers(plan, value) {
+    updatePlanState(plan.id, p => ({ ...p, travelers: value }))
+    await supabase.from('plans').update({ travelers: value }).eq('id', plan.id)
+  }
+
+  async function addStop(plan) {
+    const order_index = plan.plan_stops.length
+    const { data: stop, error } = await supabase
+      .from('plan_stops')
+      .insert({ plan_id: plan.id, name: '', order_index })
+      .select()
+      .single()
+    if (error) { alert(error.message); return }
+
+    const defaultItems = DEFAULT_BUDGET_CATEGORIES.map((category, i) => ({
+      stop_id: stop.id, category, order_index: i,
+    }))
+    const { data: items } = await supabase.from('plan_budget_items').insert(defaultItems).select()
+
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: [...p.plan_stops, { ...stop, locations: null, plan_budget_items: items ?? [], highlights: [] }],
+    }))
+  }
+
+  async function updateStop(plan, stopId, fields) {
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, ...fields } : s)),
+    }))
+    await supabase.from('plan_stops').update(fields).eq('id', stopId)
+  }
+
+  async function deleteStop(plan, stop) {
+    if (!confirm('Delete this stop?')) return
+    await supabase.from('plan_stops').delete().eq('id', stop.id)
+    if (stop.location_id) await supabase.from('locations').delete().eq('id', stop.location_id)
+    updatePlanState(plan.id, p => ({ ...p, plan_stops: p.plan_stops.filter(s => s.id !== stop.id) }))
+  }
+
+  async function moveStop(plan, stopId, direction) {
+    const stops = [...plan.plan_stops]
+    const idx = stops.findIndex(s => s.id === stopId)
+    const swapIdx = idx + direction
+    if (swapIdx < 0 || swapIdx >= stops.length) return
+
+    const temp = stops[idx]
+    stops[idx] = stops[swapIdx]
+    stops[swapIdx] = temp
+    const reindexed = stops.map((s, i) => ({ ...s, order_index: i }))
+
+    updatePlanState(plan.id, p => ({ ...p, plan_stops: reindexed }))
+    await Promise.all(reindexed.map(s => supabase.from('plan_stops').update({ order_index: s.order_index }).eq('id', s.id)))
+  }
+
+  async function setStopLocation(plan, stopId, loc) {
+    const stop = plan.plan_stops.find(s => s.id === stopId)
+    const { data, error } = await supabase
+      .from('locations')
+      .insert({ trip_id: plan.trip_id, name: loc.name, latitude: loc.latitude, longitude: loc.longitude, date: stop?.start_date ?? null })
+      .select()
+      .single()
+    if (error) { alert(error.message); return }
+
+    await supabase.from('plan_stops').update({ location_id: data.id }).eq('id', stopId)
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s =>
+        s.id === stopId ? { ...s, location_id: data.id, locations: { name: data.name, latitude: data.latitude, longitude: data.longitude } } : s
+      ),
+    }))
+  }
+
+  async function clearStopLocation(plan, stopId) {
+    const stop = plan.plan_stops.find(s => s.id === stopId)
+    if (stop?.location_id) await supabase.from('locations').delete().eq('id', stop.location_id)
+    await supabase.from('plan_stops').update({ location_id: null }).eq('id', stopId)
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, location_id: null, locations: null } : s)),
+    }))
+  }
+
+  async function addHighlight(plan, stopId, loc) {
+    const stop = plan.plan_stops.find(s => s.id === stopId)
+    const order_index = stop.highlights.length
+    const { data, error } = await supabase
+      .from('highlights')
+      .insert({ stop_id: stopId, name: loc.name, latitude: loc.latitude, longitude: loc.longitude, order_index })
+      .select()
+      .single()
+    if (error) { alert(error.message); return }
+
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, highlights: [...s.highlights, data] } : s)),
+    }))
+  }
+
+  async function moveHighlight(plan, stopId, highlightId, direction) {
+    const stop = plan.plan_stops.find(s => s.id === stopId)
+    const highlights = [...stop.highlights]
+    const idx = highlights.findIndex(h => h.id === highlightId)
+    const swapIdx = idx + direction
+    if (swapIdx < 0 || swapIdx >= highlights.length) return
+
+    const temp = highlights[idx]
+    highlights[idx] = highlights[swapIdx]
+    highlights[swapIdx] = temp
+    const reindexed = highlights.map((h, i) => ({ ...h, order_index: i }))
+
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, highlights: reindexed } : s)),
+    }))
+    await Promise.all(reindexed.map(h => supabase.from('highlights').update({ order_index: h.order_index }).eq('id', h.id)))
+  }
+
+  async function removeHighlight(plan, stopId, highlightId) {
+    await supabase.from('highlights').delete().eq('id', highlightId)
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, highlights: s.highlights.filter(h => h.id !== highlightId) } : s)),
+    }))
+  }
+
+  async function addBudgetItem(plan, stopId) {
+    const stop = plan.plan_stops.find(s => s.id === stopId)
+    const order_index = stop.plan_budget_items.length
+    const { data, error } = await supabase
+      .from('plan_budget_items')
+      .insert({ stop_id: stopId, category: 'Misc', order_index })
+      .select()
+      .single()
+    if (error) { alert(error.message); return }
+
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, plan_budget_items: [...s.plan_budget_items, data] } : s)),
+    }))
+  }
+
+  async function updateBudgetItem(plan, itemId, fields) {
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => ({
+        ...s,
+        plan_budget_items: s.plan_budget_items.map(i => (i.id === itemId ? { ...i, ...fields } : i)),
+      })),
+    }))
+    await supabase.from('plan_budget_items').update(fields).eq('id', itemId)
+  }
+
+  async function removeBudgetItem(plan, stopId, itemId) {
+    await supabase.from('plan_budget_items').delete().eq('id', itemId)
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, plan_budget_items: s.plan_budget_items.filter(i => i.id !== itemId) } : s)),
+    }))
   }
 
   return (
@@ -79,7 +271,7 @@ export default function Plan() {
         </div>
 
         {showForm && (
-          <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-gray-200 p-4 mb-4 space-y-3">
+          <form onSubmit={handleCreatePlan} className="bg-white rounded-xl border border-gray-200 p-4 mb-4 space-y-3">
             <h2 className="font-semibold text-gray-900">Plan a trip</h2>
 
             <input
@@ -87,51 +279,29 @@ export default function Plan() {
               value={title}
               onChange={e => setTitle(e.target.value)}
               required
-              placeholder="Trip name (e.g. Paris 2025)"
+              placeholder="Trip name (e.g. Ireland 2025)"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
 
-            <input
-              type="text"
-              value={destination}
-              onChange={e => setDestination(e.target.value)}
-              placeholder="Destination"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
+            <label className="flex items-center gap-2 text-sm text-gray-600">
+              <Users className="w-4 h-4 text-gray-400" /> Travelers
+              <input
+                type="number"
+                min="1"
+                value={travelers}
+                onChange={e => setTravelers(Number(e.target.value) || 1)}
+                className="w-16 px-2 py-1 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </label>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">Start date</label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={e => setStartDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">End date</label>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={e => setEndDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-            </div>
-
-            <RichEditor
-              content={content}
-              onChange={setContent}
-              placeholder="Research notes, itinerary, ideas…"
-            />
+            <p className="text-xs text-gray-400">Add destinations and budgets once the plan is created.</p>
 
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900">
                 Cancel
               </button>
               <button type="submit" disabled={saving} className="px-4 py-2 bg-amber-500 text-white text-sm rounded-lg hover:bg-amber-600 disabled:opacity-50">
-                {saving ? 'Saving…' : 'Save Plan'}
+                {saving ? 'Saving…' : 'Create Plan'}
               </button>
             </div>
           </form>
@@ -144,42 +314,99 @@ export default function Plan() {
               <p className="text-sm">Start planning your next adventure!</p>
             </div>
           )}
-          {plans.map(plan => (
-            <div key={plan.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-              <div
-                className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50"
-                onClick={() => setExpandedId(expandedId === plan.id ? null : plan.id)}
-              >
-                <div>
-                  <h3 className="font-semibold text-gray-900">{plan.title}</h3>
-                  <div className="flex items-center gap-3 mt-0.5">
-                    {plan.destination && (
-                      <span className="flex items-center gap-1 text-xs text-gray-500">
-                        <MapPin className="w-3 h-3" /> {plan.destination}
+          {plans.map(plan => {
+            const isExpanded = expandedId === plan.id
+            const dateRange = planDateRange(plan)
+            return (
+              <div key={plan.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                <div
+                  className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50"
+                  onClick={() => setExpandedId(isExpanded ? null : plan.id)}
+                >
+                  <div className="min-w-0 flex-1 pr-2">
+                    <h3 className="font-semibold text-gray-900 truncate">{plan.title}</h3>
+                    <div className="flex items-center gap-3 mt-0.5 flex-wrap">
+                      <span className="text-xs text-gray-500">
+                        {plan.plan_stops?.length ?? 0} stop{plan.plan_stops?.length === 1 ? '' : 's'}
                       </span>
-                    )}
-                    {(plan.start_date || plan.end_date) && (
-                      <span className="flex items-center gap-1 text-xs text-amber-600">
-                        <Calendar className="w-3 h-3" />
-                        {formatDateRange(plan.start_date, plan.end_date)}
+                      {dateRange && (
+                        <span className="flex items-center gap-1 text-xs text-amber-600">
+                          <Calendar className="w-3 h-3" /> {dateRange}
+                        </span>
+                      )}
+                      <span className="text-xs font-medium text-gray-700">
+                        {formatCostRange(planTotal(plan).min, planTotal(plan).max, 'USD')} total
                       </span>
-                    )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button onClick={e => { e.stopPropagation(); deletePlan(plan) }} className="p-1 text-gray-400 hover:text-red-500">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                    {isExpanded ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button onClick={e => { e.stopPropagation(); deletePlan(plan.id) }} className="p-1 text-gray-400 hover:text-red-500">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                  {expandedId === plan.id ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                </div>
+
+                {isExpanded && (
+                  <div className="px-4 pb-4 border-t border-gray-100 pt-3 space-y-3">
+                    <label className="flex items-center gap-2 text-sm text-gray-600">
+                      <Users className="w-4 h-4 text-gray-400" /> Travelers
+                      <input
+                        type="number"
+                        min="1"
+                        value={plan.travelers}
+                        onChange={e => updateTravelers(plan, Number(e.target.value) || 1)}
+                        className="w-16 px-2 py-1 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => setOverviewOpenId(overviewOpenId === plan.id ? null : plan.id)}
+                      className="flex items-center gap-1 text-xs text-gray-500 hover:text-amber-600"
+                    >
+                      {overviewOpenId === plan.id ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      Overview notes
+                    </button>
+                    {overviewOpenId === plan.id && (
+                      <RichEditor content={plan.content} onChange={c => updateOverview(plan, c)} placeholder="High-level trip ideas, flights, links…" />
+                    )}
+
+                    <div className="space-y-2">
+                      {plan.plan_stops.map((stop, i) => (
+                        <StopCard
+                          key={stop.id}
+                          stop={stop}
+                          isFirst={i === 0}
+                          isLast={i === plan.plan_stops.length - 1}
+                          travelers={plan.travelers}
+                          onUpdate={(stopId, fields) => updateStop(plan, stopId, fields)}
+                          onDelete={() => deleteStop(plan, stop)}
+                          onMove={(stopId, dir) => moveStop(plan, stopId, dir)}
+                          onSetLocation={(stopId, loc) => setStopLocation(plan, stopId, loc)}
+                          onClearLocation={stopId => clearStopLocation(plan, stopId)}
+                          onAddBudgetItem={stopId => addBudgetItem(plan, stopId)}
+                          onUpdateBudgetItem={(itemId, fields) => updateBudgetItem(plan, itemId, fields)}
+                          onRemoveBudgetItem={itemId => removeBudgetItem(plan, stop.id, itemId)}
+                          onAddHighlight={(stopId, loc) => addHighlight(plan, stopId, loc)}
+                          onMoveHighlight={(stopId, id, dir) => moveHighlight(plan, stopId, id, dir)}
+                          onRemoveHighlight={(stopId, id) => removeHighlight(plan, stopId, id)}
+                        />
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => addStop(plan)}
+                      className="flex items-center gap-1.5 text-sm text-amber-700 hover:bg-amber-50 px-3 py-1.5 rounded-lg w-full justify-center border border-dashed border-amber-300"
+                    >
+                      <PlusCircle className="w-4 h-4" /> Add stop
+                    </button>
+                  </div>
+                )}
               </div>
-              {expandedId === plan.id && plan.content && (
-                <div className="px-4 pb-4 prose prose-sm max-w-none border-t border-gray-100 pt-3">
-                  Plan content loaded.
-                </div>
-              )}
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </div>

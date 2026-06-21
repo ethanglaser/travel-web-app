@@ -24,7 +24,7 @@ export default function Home() {
   async function fetchPins() {
     const { data, error } = await supabase
       .from('locations')
-      .select('*, trips(status, user_id)')
+      .select('*, trips(status, user_id), posts(id)')
       .eq('trips.user_id', user.id)
 
     if (!error && data) {
@@ -36,6 +36,7 @@ export default function Home() {
           latitude: loc.latitude,
           status: loc.trips?.status ?? 'visited',
           date: loc.date,
+          postId: loc.posts?.[0]?.id ?? null,
         }))
       )
     }

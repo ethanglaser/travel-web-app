@@ -135,3 +135,106 @@ using (
   bucket_id = 'post-media'
   AND auth.uid()::text = (storage.foldername(name))[1]
 );
+
+-- ============================
+-- Plan stops & budgets
+-- ============================
+-- Run this block in the Supabase SQL Editor to upgrade existing "plans" rows
+-- to the stop/budget structure. A plan now links to a "trip" (status 'planned')
+-- so its stops' locations can show up as pins on the Home map.
+
+alter table public.plans add column if not exists trip_id uuid references public.trips(id) on delete set null;
+alter table public.plans add column if not exists travelers integer not null default 1;
+alter table public.plans drop column if exists destination;
+alter table public.plans drop column if exists start_date;
+alter table public.plans drop column if exists end_date;
+
+-- Stops: one per destination within a plan (e.g. Dublin, then Galway)
+create table if not exists public.plan_stops (
+  id uuid primary key default gen_random_uuid(),
+  plan_id uuid references public.plans(id) on delete cascade not null,
+  location_id uuid references public.locations(id) on delete set null,
+  name text not null,
+  order_index integer not null default 0,
+  start_date date,
+  end_date date,
+  duration_days integer,
+  notes jsonb,
+  created_at timestamptz default now()
+);
+
+-- Budget line items: category breakdown within a stop
+-- "cost" is the low/only estimate; "cost_max" is optional for a range
+-- (e.g. still-researching "$50-80") and left null once you have a firm number.
+create table if not exists public.plan_budget_items (
+  id uuid primary key default gen_random_uuid(),
+  stop_id uuid references public.plan_stops(id) on delete cascade not null,
+  category text not null,
+  description text,
+  cost numeric not null default 0,
+  cost_max numeric,
+  currency text not null default 'USD',
+  per_person boolean not null default false,
+  per_day boolean not null default false,
+  order_index integer not null default 0,
+  created_at timestamptz default now()
+);
+
+alter table public.plan_stops enable row level security;
+alter table public.plan_budget_items enable row level security;
+
+create policy "Users manage own plan stops" on public.plan_stops for all
+  using (exists (select 1 from public.plans where plans.id = plan_stops.plan_id and plans.user_id = auth.uid()));
+
+create policy "Users manage own plan budget items" on public.plan_budget_items for all
+  using (exists (
+    select 1 from public.plan_stops
+    join public.plans on plans.id = plan_stops.plan_id
+    where plan_stops.id = plan_budget_items.stop_id and plans.user_id = auth.uid()
+  ));
+
+-- ============================
+-- Highlights (zoomed-in points of interest within a stop or post)
+-- ============================
+-- A highlight belongs to exactly one of: a plan stop (private, owner-only)
+-- or a post (public, viewable by everyone like the post itself).
+
+create table if not exists public.highlights (
+  id uuid primary key default gen_random_uuid(),
+  stop_id uuid references public.plan_stops(id) on delete cascade,
+  post_id uuid references public.posts(id) on delete cascade,
+  name text not null,
+  latitude double precision not null,
+  longitude double precision not null,
+  note text,
+  order_index integer not null default 0,
+  created_at timestamptz default now(),
+  constraint highlights_one_parent check (
+    (stop_id is not null and post_id is null) or (stop_id is null and post_id is not null)
+  )
+);
+
+alter table public.highlights enable row level security;
+
+create policy "Highlights are viewable via public posts" on public.highlights for select
+  using (post_id is not null);
+
+create policy "Users manage own highlights" on public.highlights for all
+  using (
+    (stop_id is not null and exists (
+      select 1 from public.plan_stops
+      join public.plans on plans.id = plan_stops.plan_id
+      where plan_stops.id = highlights.stop_id and plans.user_id = auth.uid()
+    ))
+    or
+    (post_id is not null and exists (
+      select 1 from public.posts where posts.id = highlights.post_id and posts.user_id = auth.uid()
+    ))
+  );
+
+-- ============================
+-- Cost ranges for budget items
+-- ============================
+-- Run this if plan_budget_items already exists from an earlier migration.
+
+alter table public.plan_budget_items add column if not exists cost_max numeric;

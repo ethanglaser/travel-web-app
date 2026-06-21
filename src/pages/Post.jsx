@@ -3,10 +3,11 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import RichEditor from '../components/editor/RichEditor'
 import LocationSearch from '../components/map/LocationSearch'
+import HighlightsEditor from '../components/map/HighlightsEditor'
 import { jsonToHtml } from '../lib/jsonToHtml'
-import { PlusCircle, MapPin, ChevronDown, ChevronUp, Trash2, Pencil } from 'lucide-react'
+import { PlusCircle, MapPin, MapPinned, Calendar, ChevronDown, ChevronUp, Trash2, Pencil } from 'lucide-react'
 
-const EMPTY_FORM = { title: '', location: null, content: null }
+const EMPTY_FORM = { title: '', location: null, visitDate: '', content: null }
 
 export default function Post() {
   const { user } = useAuth()
@@ -16,18 +17,55 @@ export default function Post() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [expandedId, setExpandedId] = useState(null)
+  const editingPostLive = editingPost ? posts.find(p => p.id === editingPost.id) ?? editingPost : null
 
   useEffect(() => {
     if (user) fetchPosts()
   }, [user])
 
   async function fetchPosts() {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('posts')
-      .select('*, locations(name, latitude, longitude)')
+      .select('*, locations(name, latitude, longitude, date), highlights(*)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
-    if (data) setPosts(data)
+    if (error) console.error('fetchPosts failed:', error)
+    if (data) setPosts(data.map(p => ({ ...p, highlights: [...(p.highlights ?? [])].sort((a, b) => a.order_index - b.order_index) })))
+  }
+
+  function updatePostState(postId, fn) {
+    setPosts(prev => prev.map(p => (p.id === postId ? fn(p) : p)))
+  }
+
+  async function addHighlight(post, loc) {
+    const order_index = post.highlights.length
+    const { data, error } = await supabase
+      .from('highlights')
+      .insert({ post_id: post.id, name: loc.name, latitude: loc.latitude, longitude: loc.longitude, order_index })
+      .select()
+      .single()
+    if (error) { alert(error.message); return }
+    updatePostState(post.id, p => ({ ...p, highlights: [...p.highlights, data] }))
+  }
+
+  async function moveHighlight(post, highlightId, direction) {
+    const highlights = [...post.highlights]
+    const idx = highlights.findIndex(h => h.id === highlightId)
+    const swapIdx = idx + direction
+    if (swapIdx < 0 || swapIdx >= highlights.length) return
+
+    const temp = highlights[idx]
+    highlights[idx] = highlights[swapIdx]
+    highlights[swapIdx] = temp
+    const reindexed = highlights.map((h, i) => ({ ...h, order_index: i }))
+
+    updatePostState(post.id, p => ({ ...p, highlights: reindexed }))
+    await Promise.all(reindexed.map(h => supabase.from('highlights').update({ order_index: h.order_index }).eq('id', h.id)))
+  }
+
+  async function removeHighlight(post, highlightId) {
+    await supabase.from('highlights').delete().eq('id', highlightId)
+    updatePostState(post.id, p => ({ ...p, highlights: p.highlights.filter(h => h.id !== highlightId) }))
   }
 
   function openNewForm() {
@@ -43,6 +81,7 @@ export default function Post() {
       location: post.locations
         ? { name: post.locations.name, latitude: post.locations.latitude, longitude: post.locations.longitude }
         : null,
+      visitDate: post.locations?.date ?? '',
       content: post.content,
     })
     setShowForm(true)
@@ -80,6 +119,7 @@ export default function Post() {
           name: form.location.name,
           latitude: form.location.latitude,
           longitude: form.location.longitude,
+          date: form.visitDate || null,
         })
         .select()
         .single()
@@ -102,12 +142,23 @@ export default function Post() {
     if (form.location && editingPost.location_id) {
       await supabase
         .from('locations')
-        .update({ name: form.location.name, latitude: form.location.latitude, longitude: form.location.longitude })
+        .update({
+          name: form.location.name,
+          latitude: form.location.latitude,
+          longitude: form.location.longitude,
+          date: form.visitDate || null,
+        })
         .eq('id', editingPost.location_id)
     } else if (form.location && !editingPost.location_id) {
       const { data: loc } = await supabase
         .from('locations')
-        .insert({ trip_id: editingPost.trip_id, name: form.location.name, latitude: form.location.latitude, longitude: form.location.longitude })
+        .insert({
+          trip_id: editingPost.trip_id,
+          name: form.location.name,
+          latitude: form.location.latitude,
+          longitude: form.location.longitude,
+          date: form.visitDate || null,
+        })
         .select()
         .single()
       await supabase.from('posts').update({ location_id: loc.id }).eq('id', editingPost.id)
@@ -166,9 +217,21 @@ export default function Post() {
             />
 
             {form.location && (
-              <div className="flex items-center gap-1.5 text-xs text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded-lg w-fit">
-                <MapPin className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate max-w-[260px]">{form.location.name}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded-lg w-fit">
+                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate max-w-[260px]">{form.location.name}</span>
+                </div>
+                <label className="flex items-center gap-1.5 text-xs text-gray-500 bg-gray-50 px-2.5 py-1.5 rounded-lg w-fit">
+                  <Calendar className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Visited on</span>
+                  <input
+                    type="date"
+                    value={form.visitDate}
+                    onChange={e => setForm(f => ({ ...f, visitDate: e.target.value }))}
+                    className="bg-transparent text-xs text-gray-700 focus:outline-none"
+                  />
+                </label>
               </div>
             )}
 
@@ -178,6 +241,20 @@ export default function Post() {
               onChange={c => setForm(f => ({ ...f, content: c }))}
               placeholder="Write about your trip…"
             />
+
+            {editingPostLive && (
+              <div>
+                <p className="flex items-center gap-1.5 text-xs font-medium text-gray-600 mb-2">
+                  <MapPinned className="w-3.5 h-3.5" /> Highlights map
+                </p>
+                <HighlightsEditor
+                  highlights={editingPostLive.highlights ?? []}
+                  onAdd={loc => addHighlight(editingPostLive, loc)}
+                  onMove={(id, dir) => moveHighlight(editingPostLive, id, dir)}
+                  onRemove={id => removeHighlight(editingPostLive, id)}
+                />
+              </div>
+            )}
 
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={closeForm} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900">
@@ -233,10 +310,23 @@ export default function Post() {
                 </div>
               </div>
               {expandedId === post.id && (
-                <div
-                  className="px-4 pb-4 prose prose-sm max-w-none border-t border-gray-100 pt-3 [&_img]:rounded-lg [&_img]:max-w-full [&_a]:text-indigo-600 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-200 [&_blockquote]:pl-3 [&_blockquote]:text-gray-600"
-                  dangerouslySetInnerHTML={{ __html: post.content ? jsonToHtml(post.content) : '<p class="text-gray-400 italic">No content.</p>' }}
-                />
+                <div className="border-t border-gray-100">
+                  <div
+                    className="px-4 pt-3 prose prose-sm max-w-none [&_img]:rounded-lg [&_img]:max-w-full [&_a]:text-indigo-600 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-200 [&_blockquote]:pl-3 [&_blockquote]:text-gray-600"
+                    dangerouslySetInnerHTML={{ __html: post.content ? jsonToHtml(post.content) : '<p class="text-gray-400 italic">No content.</p>' }}
+                  />
+                  <div className="px-4 pb-4 pt-3">
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-gray-600 mb-2">
+                      <MapPinned className="w-3.5 h-3.5" /> Highlights map
+                    </p>
+                    <HighlightsEditor
+                      highlights={post.highlights ?? []}
+                      onAdd={loc => addHighlight(post, loc)}
+                      onMove={(id, dir) => moveHighlight(post, id, dir)}
+                      onRemove={id => removeHighlight(post, id)}
+                    />
+                  </div>
+                </div>
               )}
             </div>
           ))}

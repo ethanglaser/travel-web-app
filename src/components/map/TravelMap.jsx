@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Map, { Marker, Popup, NavigationControl } from 'react-map-gl/mapbox'
-import { MapPin, CheckCircle2, Clock, X } from 'lucide-react'
+import { MapPin, CheckCircle2, Clock, X, ArrowRight } from 'lucide-react'
 import 'mapbox-gl/dist/mapbox-gl.css'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
@@ -30,6 +31,7 @@ function formatMonthYear(dateStr) {
 }
 
 export default function TravelMap({ pins = [], filter = 'all' }) {
+  const navigate = useNavigate()
   const [viewState, setViewState] = useState({ longitude: 10, latitude: 20, zoom: 1.5 })
   const [selectedPin, setSelectedPin] = useState(null)
 
@@ -99,9 +101,21 @@ export default function TravelMap({ pins = [], filter = 'all' }) {
             <div className="px-3.5 py-3">
               {/* Location name + close */}
               <div className="flex items-start justify-between gap-2">
-                <p className="font-semibold text-gray-900 text-sm leading-snug flex-1">
-                  {selectedPin.name}
-                </p>
+                {selectedPin.postId ? (
+                  <button
+                    onClick={() => navigate('/blog', { state: { expandPostId: selectedPin.postId } })}
+                    className="font-semibold text-gray-900 text-sm leading-snug flex-1 text-left hover:text-indigo-600 transition-colors group/link"
+                  >
+                    <span className="underline decoration-transparent group-hover/link:decoration-indigo-300 underline-offset-2">
+                      {selectedPin.name}
+                    </span>
+                    <ArrowRight className="w-3 h-3 inline-block ml-1 -translate-x-0.5 opacity-0 group-hover/link:opacity-100 group-hover/link:translate-x-0 transition-all" />
+                  </button>
+                ) : (
+                  <p className="font-semibold text-gray-900 text-sm leading-snug flex-1">
+                    {selectedPin.name}
+                  </p>
+                )}
                 <button
                   onClick={() => setSelectedPin(null)}
                   className="text-gray-300 hover:text-gray-500 mt-0.5 shrink-0"

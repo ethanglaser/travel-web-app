@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { ChevronDown, ChevronUp, ArrowLeft, MapPin } from 'lucide-react'
@@ -8,6 +8,7 @@ import { jsonToHtml } from '../lib/jsonToHtml'
 export default function Blog() {
   const { user, profile } = useAuth()
   const navigate = useNavigate()
+  const routerLocation = useLocation()
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
   const [expandedId, setExpandedId] = useState(null)
@@ -15,6 +16,17 @@ export default function Blog() {
   useEffect(() => {
     if (user) fetchPosts()
   }, [user])
+
+  // Deep-link from a map pin: auto-expand and scroll to the linked post
+  useEffect(() => {
+    const expandPostId = routerLocation.state?.expandPostId
+    if (!expandPostId || posts.length === 0) return
+    setExpandedId(expandPostId)
+    const timer = setTimeout(() => {
+      document.getElementById(`post-${expandPostId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [routerLocation.state, posts])
 
   async function fetchPosts() {
     const { data } = await supabase
@@ -102,7 +114,14 @@ export default function Blog() {
                         </div>
 
                         {/* Post card */}
-                        <div className="flex-1 bg-white rounded-xl border border-gray-200 overflow-hidden mb-1">
+                        <div
+                          id={`post-${post.id}`}
+                          className={`flex-1 bg-white rounded-xl border overflow-hidden mb-1 transition-colors ${
+                            routerLocation.state?.expandPostId === post.id
+                              ? 'border-indigo-300 ring-2 ring-indigo-100'
+                              : 'border-gray-200'
+                          }`}
+                        >
                           {/* Collapsed header */}
                           <button
                             className="w-full flex items-start justify-between p-4 hover:bg-gray-50 text-left"
