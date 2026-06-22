@@ -1,23 +1,17 @@
 import { useState } from 'react'
-import { MapPin, MapPinned, ChevronDown, ChevronUp, ArrowUp, ArrowDown, Trash2, X } from 'lucide-react'
+import { MapPin, MapPinned, ChevronDown, ChevronUp, ArrowUp, ArrowDown, GripVertical, Trash2, X } from 'lucide-react'
 import RichEditor from '../editor/RichEditor'
 import LocationSearch from '../map/LocationSearch'
 import HighlightsEditor from '../map/HighlightsEditor'
 import BudgetTable from './BudgetTable'
-
-function stopDays(stop) {
-  if (stop.start_date && stop.end_date) {
-    const diff = (new Date(stop.end_date) - new Date(stop.start_date)) / (1000 * 60 * 60 * 24)
-    return diff >= 0 ? diff + 1 : null
-  }
-  return stop.duration_days || null
-}
+import { stopDays } from '../../lib/stopDays'
 
 export default function StopCard({
-  stop, isFirst, isLast, travelers,
+  stop, isFirst, isLast, travelers, isDragging, isDragOver,
   onUpdate, onDelete, onMove, onSetLocation, onClearLocation,
   onAddBudgetItem, onUpdateBudgetItem, onRemoveBudgetItem,
-  onAddHighlight, onMoveHighlight, onRemoveHighlight,
+  onAddHighlight, onMoveHighlight, onUpdateHighlight, onRemoveHighlight,
+  onDragHandleStart, onDragHandleEnd,
 }) {
   const [showNotes, setShowNotes] = useState(true)
   const [showHighlights, setShowHighlights] = useState(true)
@@ -25,9 +19,22 @@ export default function StopCard({
   const days = stopDays(stop)
 
   return (
-    <div className="border border-gray-200 rounded-xl bg-gray-50/50 overflow-hidden">
+    <div
+      className={`border rounded-xl bg-gray-50/50 overflow-hidden transition-opacity ${
+        isDragOver ? 'border-amber-400 ring-2 ring-amber-300' : 'border-gray-200'
+      } ${isDragging ? 'opacity-40' : ''}`}
+    >
       <div className="p-3 space-y-2">
         <div className="flex items-center gap-2">
+          <div
+            draggable
+            onDragStart={onDragHandleStart}
+            onDragEnd={onDragHandleEnd}
+            className="text-gray-400 hover:text-amber-600 cursor-grab active:cursor-grabbing"
+            title="Drag to reorder"
+          >
+            <GripVertical className="w-4 h-4" />
+          </div>
           <div className="flex flex-col">
             <button type="button" onClick={() => onMove(stop.id, -1)} disabled={isFirst} className="text-gray-400 hover:text-amber-600 disabled:opacity-30">
               <ArrowUp className="w-3.5 h-3.5" />
@@ -102,6 +109,7 @@ export default function StopCard({
             highlights={stop.highlights ?? []}
             onAdd={loc => onAddHighlight(stop.id, loc)}
             onMove={(id, dir) => onMoveHighlight(stop.id, id, dir)}
+            onUpdate={(id, fields) => onUpdateHighlight(stop.id, id, fields)}
             onRemove={id => onRemoveHighlight(stop.id, id)}
           />
         )}

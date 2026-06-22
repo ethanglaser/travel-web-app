@@ -2,7 +2,7 @@ import { Plus, Minus } from 'lucide-react'
 import { itemCostBounds, formatCostRange, sumBudgetItems } from '../../lib/formatCurrency'
 
 export default function BudgetTable({ items, days, travelers, onAdd, onUpdate, onRemove }) {
-  const total = sumBudgetItems(items)
+  const total = sumBudgetItems(items, { days, travelers })
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden">
@@ -10,16 +10,16 @@ export default function BudgetTable({ items, days, travelers, onAdd, onUpdate, o
         <span>Category</span>
         <span>Description</span>
         <span className="text-right">Cost (or range)</span>
-        <span title="Per day">/Day</span>
-        <span title="Per person">/Pers</span>
+        <span title="Cost entered is a per-day rate, not a total">/Day</span>
+        <span title="Cost entered is a per-person rate, not a total">/Pers</span>
         <span></span>
       </div>
 
       <div className="divide-y divide-gray-100">
         {items.map(item => {
-          const { min, max } = itemCostBounds(item)
-          const perDayHint = item.per_day && days ? `~${formatCostRange(min / days, max / days, item.currency)}/day` : null
-          const perPersonHint = item.per_person && travelers > 1 ? `~${formatCostRange(min / travelers, max / travelers, item.currency)}/person` : null
+          const { min, max } = itemCostBounds(item, { days, travelers })
+          const hasMultiplier = (item.per_day && days) || (item.per_person && travelers)
+          const totalHint = hasMultiplier ? `= ${formatCostRange(min, max, item.currency)} total` : null
 
           return (
             <div key={item.id} className="grid grid-cols-[1fr_1fr_auto_auto_auto_auto] gap-1.5 px-2 py-1.5 items-center">
@@ -45,7 +45,7 @@ export default function BudgetTable({ items, days, travelers, onAdd, onUpdate, o
                     step="0.01"
                     value={item.cost}
                     onChange={e => onUpdate(item.id, { cost: e.target.value })}
-                    title="Cost (or low end of range)"
+                    title={hasMultiplier ? 'Rate (or low end of range) — multiplied into the total below' : 'Cost (or low end of range)'}
                     className="w-16 px-1.5 py-1 border border-transparent hover:border-gray-200 focus:border-amber-400 rounded text-sm text-right focus:outline-none bg-transparent"
                   />
                   <span className="text-gray-300 text-xs">–</span>
@@ -60,9 +60,7 @@ export default function BudgetTable({ items, days, travelers, onAdd, onUpdate, o
                     className="w-16 px-1.5 py-1 border border-transparent hover:border-gray-200 focus:border-amber-400 rounded text-sm text-right focus:outline-none bg-transparent placeholder:text-[10px]"
                   />
                 </div>
-                {(perDayHint || perPersonHint) && (
-                  <span className="text-[10px] text-gray-400">{[perDayHint, perPersonHint].filter(Boolean).join(' · ')}</span>
-                )}
+                {totalHint && <span className="text-[10px] text-gray-400">{totalHint}</span>}
               </div>
               <input
                 type="checkbox"

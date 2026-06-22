@@ -40,17 +40,22 @@ export default function HighlightsMap({ highlights }) {
         mapStyle="mapbox://styles/mapbox/outdoors-v12"
         mapboxAccessToken={MAPBOX_TOKEN}
       >
-        {highlights.map((h, i) => (
-          <Marker key={h.id} longitude={h.longitude} latitude={h.latitude} anchor="bottom">
-            <div
-              className="flex items-center justify-center w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold border-2 border-white"
-              style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))' }}
-              title={h.name}
-            >
-              {i + 1}
-            </div>
-          </Marker>
-        ))}
+        {highlights.map((h, i) => {
+          const isDestination = h.kind === 'destination'
+          return (
+            <Marker key={h.id} longitude={h.longitude} latitude={h.latitude} anchor="bottom">
+              <div
+                className={`flex items-center justify-center text-white text-xs font-bold border-2 border-white ${
+                  isDestination ? 'w-7 h-7 rounded-md bg-rose-600' : 'w-6 h-6 rounded-full bg-amber-500'
+                }`}
+                style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))' }}
+                title={`${h.name} — ${isDestination ? 'Destination / Longer visit' : 'Sight / Quick stop'}`}
+              >
+                {i + 1}
+              </div>
+            </Marker>
+          )
+        })}
       </Map>
     </div>
   )

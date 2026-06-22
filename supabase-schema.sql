@@ -207,12 +207,15 @@ create table if not exists public.highlights (
   latitude double precision not null,
   longitude double precision not null,
   note text,
+  kind text not null default 'sight' check (kind in ('sight', 'destination')),
   order_index integer not null default 0,
   created_at timestamptz default now(),
   constraint highlights_one_parent check (
     (stop_id is not null and post_id is null) or (stop_id is null and post_id is not null)
   )
 );
+
+alter table public.highlights add column if not exists kind text not null default 'sight';
 
 alter table public.highlights enable row level security;
 
@@ -238,3 +241,29 @@ create policy "Users manage own highlights" on public.highlights for all
 -- Run this if plan_budget_items already exists from an earlier migration.
 
 alter table public.plan_budget_items add column if not exists cost_max numeric;
+
+-- ============================
+-- Transfers between stops (train/flight/drive/etc. leaving a stop)
+-- ============================
+-- One optional transfer per stop, representing the trip from that stop to
+-- whichever stop comes next in the plan's order.
+
+create table if not exists public.plan_transfers (
+  id uuid primary key default gen_random_uuid(),
+  from_stop_id uuid references public.plan_stops(id) on delete cascade not null unique,
+  mode text,
+  description text,
+  cost numeric not null default 0,
+  cost_max numeric,
+  currency text not null default 'USD',
+  created_at timestamptz default now()
+);
+
+alter table public.plan_transfers enable row level security;
+
+create policy "Users manage own plan transfers" on public.plan_transfers for all
+  using (exists (
+    select 1 from public.plan_stops
+    join public.plans on plans.id = plan_stops.plan_id
+    where plan_stops.id = plan_transfers.from_stop_id and plans.user_id = auth.uid()
+  ));

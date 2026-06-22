@@ -1,7 +1,6 @@
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
-import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import {
   Bold, Italic, List, ListOrdered, Link as LinkIcon,
@@ -30,9 +29,8 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
 
   const editor = useEditor({
     extensions: [
-      StarterKit,
+      StarterKit.configure({ link: { openOnClick: false } }),
       Image.configure({ inline: false }),
-      Link.configure({ openOnClick: false }),
       Placeholder.configure({ placeholder }),
     ],
     content: content ?? null,

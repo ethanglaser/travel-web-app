@@ -3,8 +3,10 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import RichEditor from '../components/editor/RichEditor'
 import StopCard from '../components/plan/StopCard'
-import { formatCostRange, sumBudgetItems } from '../lib/formatCurrency'
+import TransferRow from '../components/plan/TransferRow'
+import { formatCostRange, sumBudgetItems, itemCostBounds } from '../lib/formatCurrency'
 import { DEFAULT_BUDGET_CATEGORIES } from '../lib/planCategories'
+import { stopDays } from '../lib/stopDays'
 import { PlusCircle, ChevronDown, ChevronUp, Trash2, Calendar, Users } from 'lucide-react'
 
 function sortPlan(plan) {
@@ -14,14 +16,17 @@ function sortPlan(plan) {
       ...s,
       plan_budget_items: [...(s.plan_budget_items ?? [])].sort((a, b) => a.order_index - b.order_index),
       highlights: [...(s.highlights ?? [])].sort((a, b) => a.order_index - b.order_index),
+      transfer: (s.plan_transfers ?? [])[0] ?? null,
     }))
   return { ...plan, plan_stops: stops }
 }
 
 function planTotal(plan) {
   return (plan.plan_stops ?? []).reduce((acc, s) => {
-    const { min, max } = sumBudgetItems(s.plan_budget_items ?? [])
-    return { min: acc.min + min, max: acc.max + max }
+    const days = stopDays(s)
+    const { min, max } = sumBudgetItems(s.plan_budget_items ?? [], { days, travelers: plan.travelers })
+    const t = s.transfer ? itemCostBounds(s.transfer) : { min: 0, max: 0 }
+    return { min: acc.min + min + t.min, max: acc.max + max + t.max }
   }, { min: 0, max: 0 })
 }
 
@@ -41,6 +46,8 @@ export default function Plan() {
   const [saving, setSaving] = useState(false)
   const [expandedId, setExpandedId] = useState(null)
   const [overviewOpenId, setOverviewOpenId] = useState(null)
+  const [draggedStopId, setDraggedStopId] = useState(null)
+  const [dragOverStopId, setDragOverStopId] = useState(null)
 
   useEffect(() => {
     if (user) fetchPlans()
@@ -49,7 +56,7 @@ export default function Plan() {
   async function fetchPlans() {
     const { data, error } = await supabase
       .from('plans')
-      .select('*, plan_stops(*, locations(name, latitude, longitude), plan_budget_items(*), highlights(*))')
+      .select('*, plan_stops(*, locations(name, latitude, longitude), plan_budget_items(*), highlights(*), plan_transfers(*))')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
     if (error) console.error('fetchPlans failed:', error)
@@ -116,7 +123,7 @@ export default function Plan() {
 
     updatePlanState(plan.id, p => ({
       ...p,
-      plan_stops: [...p.plan_stops, { ...stop, locations: null, plan_budget_items: items ?? [], highlights: [] }],
+      plan_stops: [...p.plan_stops, { ...stop, locations: null, plan_budget_items: items ?? [], highlights: [], transfer: null }],
     }))
   }
 
@@ -144,6 +151,21 @@ export default function Plan() {
     const temp = stops[idx]
     stops[idx] = stops[swapIdx]
     stops[swapIdx] = temp
+    const reindexed = stops.map((s, i) => ({ ...s, order_index: i }))
+
+    updatePlanState(plan.id, p => ({ ...p, plan_stops: reindexed }))
+    await Promise.all(reindexed.map(s => supabase.from('plan_stops').update({ order_index: s.order_index }).eq('id', s.id)))
+  }
+
+  async function reorderStops(plan, draggedId, targetId) {
+    if (!draggedId || draggedId === targetId) return
+    const stops = [...plan.plan_stops]
+    const fromIdx = stops.findIndex(s => s.id === draggedId)
+    const toIdx = stops.findIndex(s => s.id === targetId)
+    if (fromIdx === -1 || toIdx === -1) return
+
+    const [moved] = stops.splice(fromIdx, 1)
+    stops.splice(toIdx, 0, moved)
     const reindexed = stops.map((s, i) => ({ ...s, order_index: i }))
 
     updatePlanState(plan.id, p => ({ ...p, plan_stops: reindexed }))
@@ -183,7 +205,7 @@ export default function Plan() {
     const order_index = stop.highlights.length
     const { data, error } = await supabase
       .from('highlights')
-      .insert({ stop_id: stopId, name: loc.name, latitude: loc.latitude, longitude: loc.longitude, order_index })
+      .insert({ stop_id: stopId, name: loc.name, latitude: loc.latitude, longitude: loc.longitude, kind: loc.kind ?? 'sight', order_index })
       .select()
       .single()
     if (error) { alert(error.message); return }
@@ -213,11 +235,47 @@ export default function Plan() {
     await Promise.all(reindexed.map(h => supabase.from('highlights').update({ order_index: h.order_index }).eq('id', h.id)))
   }
 
+  async function updateHighlight(plan, stopId, highlightId, fields) {
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId
+        ? { ...s, highlights: s.highlights.map(h => (h.id === highlightId ? { ...h, ...fields } : h)) }
+        : s)),
+    }))
+    await supabase.from('highlights').update(fields).eq('id', highlightId)
+  }
+
   async function removeHighlight(plan, stopId, highlightId) {
     await supabase.from('highlights').delete().eq('id', highlightId)
     updatePlanState(plan.id, p => ({
       ...p,
       plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, highlights: s.highlights.filter(h => h.id !== highlightId) } : s)),
+    }))
+  }
+
+  async function setTransfer(plan, stopId, fields) {
+    const cleaned = { ...fields, cost: Number(fields.cost) || 0 }
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, transfer: { ...s.transfer, ...cleaned } } : s)),
+    }))
+    const { data, error } = await supabase
+      .from('plan_transfers')
+      .upsert({ from_stop_id: stopId, ...cleaned }, { onConflict: 'from_stop_id' })
+      .select()
+      .single()
+    if (error) { alert(error.message); return }
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, transfer: data } : s)),
+    }))
+  }
+
+  async function removeTransfer(plan, stopId) {
+    await supabase.from('plan_transfers').delete().eq('from_stop_id', stopId)
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, transfer: null } : s)),
     }))
   }
 
@@ -374,24 +432,44 @@ export default function Plan() {
 
                     <div className="space-y-2">
                       {plan.plan_stops.map((stop, i) => (
-                        <StopCard
+                        <div
                           key={stop.id}
-                          stop={stop}
-                          isFirst={i === 0}
-                          isLast={i === plan.plan_stops.length - 1}
-                          travelers={plan.travelers}
-                          onUpdate={(stopId, fields) => updateStop(plan, stopId, fields)}
-                          onDelete={() => deleteStop(plan, stop)}
-                          onMove={(stopId, dir) => moveStop(plan, stopId, dir)}
-                          onSetLocation={(stopId, loc) => setStopLocation(plan, stopId, loc)}
-                          onClearLocation={stopId => clearStopLocation(plan, stopId)}
-                          onAddBudgetItem={stopId => addBudgetItem(plan, stopId)}
-                          onUpdateBudgetItem={(itemId, fields) => updateBudgetItem(plan, itemId, fields)}
-                          onRemoveBudgetItem={itemId => removeBudgetItem(plan, stop.id, itemId)}
-                          onAddHighlight={(stopId, loc) => addHighlight(plan, stopId, loc)}
-                          onMoveHighlight={(stopId, id, dir) => moveHighlight(plan, stopId, id, dir)}
-                          onRemoveHighlight={(stopId, id) => removeHighlight(plan, stopId, id)}
-                        />
+                          className="space-y-2"
+                          onDragOver={e => { e.preventDefault(); if (draggedStopId && draggedStopId !== stop.id) setDragOverStopId(stop.id) }}
+                          onDragLeave={() => setDragOverStopId(prev => (prev === stop.id ? null : prev))}
+                          onDrop={e => { e.preventDefault(); reorderStops(plan, draggedStopId, stop.id); setDraggedStopId(null); setDragOverStopId(null) }}
+                        >
+                          <StopCard
+                            stop={stop}
+                            isFirst={i === 0}
+                            isLast={i === plan.plan_stops.length - 1}
+                            travelers={plan.travelers}
+                            isDragging={draggedStopId === stop.id}
+                            isDragOver={dragOverStopId === stop.id}
+                            onUpdate={(stopId, fields) => updateStop(plan, stopId, fields)}
+                            onDelete={() => deleteStop(plan, stop)}
+                            onMove={(stopId, dir) => moveStop(plan, stopId, dir)}
+                            onSetLocation={(stopId, loc) => setStopLocation(plan, stopId, loc)}
+                            onClearLocation={stopId => clearStopLocation(plan, stopId)}
+                            onAddBudgetItem={stopId => addBudgetItem(plan, stopId)}
+                            onUpdateBudgetItem={(itemId, fields) => updateBudgetItem(plan, itemId, fields)}
+                            onRemoveBudgetItem={itemId => removeBudgetItem(plan, stop.id, itemId)}
+                            onAddHighlight={(stopId, loc) => addHighlight(plan, stopId, loc)}
+                            onMoveHighlight={(stopId, id, dir) => moveHighlight(plan, stopId, id, dir)}
+                            onUpdateHighlight={(stopId, id, fields) => updateHighlight(plan, stopId, id, fields)}
+                            onRemoveHighlight={(stopId, id) => removeHighlight(plan, stopId, id)}
+                            onDragHandleStart={() => setDraggedStopId(stop.id)}
+                            onDragHandleEnd={() => { setDraggedStopId(null); setDragOverStopId(null) }}
+                          />
+                          {i < plan.plan_stops.length - 1 && (
+                            <TransferRow
+                              transfer={stop.transfer}
+                              toName={plan.plan_stops[i + 1]?.name}
+                              onSet={fields => setTransfer(plan, stop.id, fields)}
+                              onRemove={() => removeTransfer(plan, stop.id)}
+                            />
+                          )}
+                        </div>
                       ))}
                     </div>
 
