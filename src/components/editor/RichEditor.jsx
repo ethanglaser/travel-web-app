@@ -88,8 +88,8 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
   }
 
   return (
-    <div className="border border-gray-200 rounded-xl overflow-hidden bg-white">
-      <div className="flex flex-wrap gap-0.5 p-2 border-b border-gray-100 bg-gray-50">
+    <div className="border border-gray-200 rounded-xl bg-white">
+      <div className="sticky top-0 z-10 flex flex-wrap gap-0.5 p-2 border-b border-gray-100 bg-gray-50 rounded-t-xl">
         <ToolbarButton onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="Bold">
           <Bold className="w-4 h-4" />
         </ToolbarButton>

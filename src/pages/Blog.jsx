@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { ChevronDown, ChevronUp, ArrowLeft, MapPin } from 'lucide-react'
+import { ChevronDown, ChevronUp, ArrowLeft, MapPin, Compass } from 'lucide-react'
 import { jsonToHtml } from '../lib/jsonToHtml'
 
 export default function Blog() {
@@ -60,112 +60,124 @@ export default function Blog() {
 
   const years = Object.keys(grouped).sort((a, b) => b - a)
 
+  // Flat, globally-alternating index across all years so the zigzag stays
+  // consistent even as year groups (with their own marker rows) interleave.
+  let cardIndex = 0
+
   return (
-    <div className="h-full pb-16 overflow-y-auto bg-gray-50">
+    <div className="h-full pb-16 overflow-y-auto bg-slate-950 text-slate-100">
       {/* Header */}
-      <div className="sticky top-0 bg-white border-b border-gray-100 z-10 px-4 py-3 flex items-center gap-3">
+      <div className="sticky top-0 bg-slate-950/90 backdrop-blur border-b border-slate-800 z-20 px-4 py-3 flex items-center gap-3">
         <button
           onClick={() => navigate('/profile')}
-          className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500"
+          className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="font-bold text-gray-900 text-lg leading-tight">
+          <h1 className="font-bold text-white text-lg leading-tight">
             {profile?.username ? `@${profile.username}'s Blog` : 'My Travel Blog'}
           </h1>
-          <p className="text-xs text-gray-400">{posts.length} {posts.length === 1 ? 'post' : 'posts'}</p>
+          <p className="text-xs text-slate-500">{posts.length} {posts.length === 1 ? 'trip' : 'trips'}</p>
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 py-6">
+      <div className="max-w-5xl mx-auto px-4 py-10">
         {loading ? (
-          <div className="text-center py-16 text-gray-400">Loading…</div>
+          <div className="text-center py-16 text-slate-500">Loading…</div>
         ) : posts.length === 0 ? (
-          <div className="text-center py-16 text-gray-400">
+          <div className="text-center py-16 text-slate-500">
             <p className="text-lg mb-2">No posts yet</p>
             <p className="text-sm">Head to the Post tab to write your first story.</p>
           </div>
         ) : (
           <div className="relative">
-            {/* Vertical timeline line */}
-            <div className="absolute left-[11px] top-2 bottom-2 w-0.5 bg-indigo-100" />
+            {/* Vertical timeline line: centered on md+, left-aligned on mobile */}
+            <div className="absolute left-4 md:left-1/2 top-0 bottom-0 w-px bg-slate-800 md:-translate-x-1/2" />
 
-            <div className="space-y-2">
+            <div className="space-y-12 md:space-y-20">
               {years.map(year => (
-                <div key={year}>
-                  {/* Year marker */}
-                  <div className="flex items-center gap-3 mb-4 mt-6 first:mt-0">
-                    <div className="w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center z-10 shrink-0">
-                      <div className="w-2 h-2 rounded-full bg-white" />
-                    </div>
-                    <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+                <div key={year} className="space-y-12 md:space-y-20">
+                  {/* Year marker, centered on the timeline line */}
+                  <div className="relative flex justify-start md:justify-center">
+                    <span className="ml-9 md:ml-0 z-10 text-sm font-bold text-indigo-300 bg-indigo-500/10 border border-indigo-500/30 px-4 py-1 rounded-full">
                       {year}
                     </span>
                   </div>
 
-                  {/* Posts in this year */}
-                  <div className="space-y-3">
-                    {grouped[year].map(post => (
-                      <div key={post.id} className="flex gap-3">
-                        {/* Timeline dot */}
-                        <div className="flex flex-col items-center shrink-0 pt-4">
-                          <div className="w-3 h-3 rounded-full bg-white border-2 border-indigo-400 z-10" />
-                        </div>
+                  {grouped[year].map(post => {
+                    const isLeft = cardIndex % 2 === 0
+                    cardIndex += 1
+                    const isLinked = routerLocation.state?.expandPostId === post.id
+                    const isExpanded = expandedId === post.id
 
-                        {/* Post card */}
+                    return (
+                      <div key={post.id} className="relative md:grid md:grid-cols-2 md:gap-x-12">
+                        {/* Timeline dot */}
+                        <div className="absolute left-4 md:left-1/2 top-6 w-3 h-3 rounded-full bg-indigo-400 ring-4 ring-slate-950 -translate-x-1/2 z-10" />
+
                         <div
                           id={`post-${post.id}`}
-                          className={`flex-1 bg-white rounded-xl border overflow-hidden mb-1 transition-colors ${
-                            routerLocation.state?.expandPostId === post.id
-                              ? 'border-indigo-300 ring-2 ring-indigo-100'
-                              : 'border-gray-200'
-                          }`}
+                          className={`pl-9 md:pl-0 ${isLeft ? 'md:col-start-1' : 'md:col-start-2'}`}
                         >
-                          {/* Collapsed header */}
-                          <button
-                            className="w-full flex items-start justify-between p-4 hover:bg-gray-50 text-left"
-                            onClick={() =>
-                              setExpandedId(expandedId === post.id ? null : post.id)
-                            }
+                          <div
+                            className={`bg-slate-900 rounded-2xl border overflow-hidden transition-colors ${
+                              isLinked ? 'border-indigo-400 ring-2 ring-indigo-500/30' : 'border-slate-800'
+                            }`}
                           >
-                            <div className="flex-1 min-w-0 pr-2">
-                              <p className="font-semibold text-gray-900 truncate">{post.title}</p>
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1">
-                                <span className="text-xs text-gray-400">
-                                  {formatDate(post.created_at)}
-                                </span>
-                                {post.locations?.name && (
-                                  <span className="flex items-center gap-1 text-xs text-gray-500">
-                                    <MapPin className="w-3 h-3" />
-                                    {post.locations.name}
-                                  </span>
-                                )}
+                            {/* Thumbnail */}
+                            {post.thumbnail_url ? (
+                              <img
+                                src={post.thumbnail_url}
+                                alt={post.title}
+                                className="w-full h-48 object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-48 flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900">
+                                <Compass className="w-10 h-10 text-slate-600" />
                               </div>
-                            </div>
-                            <div className="shrink-0 mt-0.5 text-gray-400">
-                              {expandedId === post.id
-                                ? <ChevronUp className="w-5 h-5" />
-                                : <ChevronDown className="w-5 h-5" />
-                              }
-                            </div>
-                          </button>
+                            )}
 
-                          {/* Expanded content */}
-                          {expandedId === post.id && (
-                            <div
-                              className="px-4 pb-5 pt-1 border-t border-gray-100 prose prose-sm max-w-none
-                                [&_img]:rounded-lg [&_img]:max-w-full
-                                [&_a]:text-indigo-600 [&_a]:underline
-                                [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-200 [&_blockquote]:pl-3 [&_blockquote]:text-gray-600
-                              "
-                              dangerouslySetInnerHTML={{ __html: post.content ? jsonToHtml(post.content) : '<p class="text-gray-400 italic">No content.</p>' }}
-                            />
-                          )}
+                            {/* Header */}
+                            <button
+                              className="w-full flex items-start justify-between gap-2 p-5 hover:bg-slate-800/50 text-left"
+                              onClick={() => setExpandedId(isExpanded ? null : post.id)}
+                            >
+                              <div className="flex-1 min-w-0">
+                                <p className="font-semibold text-white text-lg truncate">{post.title}</p>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1.5">
+                                  <span className="text-xs text-slate-500">
+                                    {formatDate(post.created_at)}
+                                  </span>
+                                  {post.locations?.name && (
+                                    <span className="flex items-center gap-1 text-xs text-slate-400">
+                                      <MapPin className="w-3 h-3" />
+                                      {post.locations.name}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="shrink-0 mt-0.5 text-slate-500">
+                                {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                              </div>
+                            </button>
+
+                            {/* Expanded content */}
+                            {isExpanded && (
+                              <div
+                                className="px-5 pb-6 pt-1 border-t border-slate-800 prose prose-sm prose-invert max-w-none
+                                  [&_img]:rounded-lg [&_img]:max-w-full
+                                  [&_a]:text-indigo-400 [&_a]:underline
+                                  [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-500/40 [&_blockquote]:pl-3 [&_blockquote]:text-slate-400
+                                "
+                                dangerouslySetInnerHTML={{ __html: post.content ? jsonToHtml(post.content) : '<p class="text-slate-500 italic">No content.</p>' }}
+                              />
+                            )}
+                          </div>
                         </div>
                       </div>
-                    ))}
-                  </div>
+                    )
+                  })}
                 </div>
               ))}
             </div>

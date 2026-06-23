@@ -216,16 +216,32 @@ export default function Plan() {
     }))
   }
 
-  async function moveHighlight(plan, stopId, highlightId, direction) {
+  async function addDivider(plan, stopId) {
+    const stop = plan.plan_stops.find(s => s.id === stopId)
+    const order_index = stop.highlights.length
+    const { data, error } = await supabase
+      .from('highlights')
+      .insert({ stop_id: stopId, name: 'Divider', kind: 'divider', order_index })
+      .select()
+      .single()
+    if (error) { alert(error.message); return }
+
+    updatePlanState(plan.id, p => ({
+      ...p,
+      plan_stops: p.plan_stops.map(s => (s.id === stopId ? { ...s, highlights: [...s.highlights, data] } : s)),
+    }))
+  }
+
+  async function reorderHighlights(plan, stopId, draggedId, targetId) {
+    if (!draggedId || draggedId === targetId) return
     const stop = plan.plan_stops.find(s => s.id === stopId)
     const highlights = [...stop.highlights]
-    const idx = highlights.findIndex(h => h.id === highlightId)
-    const swapIdx = idx + direction
-    if (swapIdx < 0 || swapIdx >= highlights.length) return
+    const fromIdx = highlights.findIndex(h => h.id === draggedId)
+    const toIdx = highlights.findIndex(h => h.id === targetId)
+    if (fromIdx === -1 || toIdx === -1) return
 
-    const temp = highlights[idx]
-    highlights[idx] = highlights[swapIdx]
-    highlights[swapIdx] = temp
+    const [moved] = highlights.splice(fromIdx, 1)
+    highlights.splice(toIdx, 0, moved)
     const reindexed = highlights.map((h, i) => ({ ...h, order_index: i }))
 
     updatePlanState(plan.id, p => ({
@@ -242,7 +258,8 @@ export default function Plan() {
         ? { ...s, highlights: s.highlights.map(h => (h.id === highlightId ? { ...h, ...fields } : h)) }
         : s)),
     }))
-    await supabase.from('highlights').update(fields).eq('id', highlightId)
+    const { error } = await supabase.from('highlights').update(fields).eq('id', highlightId)
+    if (error) alert(error.message)
   }
 
   async function removeHighlight(plan, stopId, highlightId) {
@@ -455,7 +472,8 @@ export default function Plan() {
                             onUpdateBudgetItem={(itemId, fields) => updateBudgetItem(plan, itemId, fields)}
                             onRemoveBudgetItem={itemId => removeBudgetItem(plan, stop.id, itemId)}
                             onAddHighlight={(stopId, loc) => addHighlight(plan, stopId, loc)}
-                            onMoveHighlight={(stopId, id, dir) => moveHighlight(plan, stopId, id, dir)}
+                            onAddDivider={stopId => addDivider(plan, stopId)}
+                            onReorderHighlight={(stopId, draggedId, targetId) => reorderHighlights(plan, stopId, draggedId, targetId)}
                             onUpdateHighlight={(stopId, id, fields) => updateHighlight(plan, stopId, id, fields)}
                             onRemoveHighlight={(stopId, id) => removeHighlight(plan, stopId, id)}
                             onDragHandleStart={() => setDraggedStopId(stop.id)}

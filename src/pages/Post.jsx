@@ -5,9 +5,9 @@ import RichEditor from '../components/editor/RichEditor'
 import LocationSearch from '../components/map/LocationSearch'
 import HighlightsEditor from '../components/map/HighlightsEditor'
 import { jsonToHtml } from '../lib/jsonToHtml'
-import { PlusCircle, MapPin, MapPinned, Calendar, ChevronDown, ChevronUp, Trash2, Pencil } from 'lucide-react'
+import { PlusCircle, MapPin, MapPinned, Calendar, ChevronDown, ChevronUp, Trash2, Pencil, ImagePlus, X } from 'lucide-react'
 
-const EMPTY_FORM = { title: '', location: null, visitDate: '', content: null }
+const EMPTY_FORM = { title: '', location: null, visitDate: '', content: null, thumbnailUrl: null }
 
 export default function Post() {
   const { user } = useAuth()
@@ -17,6 +17,7 @@ export default function Post() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [expandedId, setExpandedId] = useState(null)
+  const [uploadingThumb, setUploadingThumb] = useState(false)
   const editingPostLive = editingPost ? posts.find(p => p.id === editingPost.id) ?? editingPost : null
 
   useEffect(() => {
@@ -48,24 +49,70 @@ export default function Post() {
     updatePostState(post.id, p => ({ ...p, highlights: [...p.highlights, data] }))
   }
 
-  async function moveHighlight(post, highlightId, direction) {
-    const highlights = [...post.highlights]
-    const idx = highlights.findIndex(h => h.id === highlightId)
-    const swapIdx = idx + direction
-    if (swapIdx < 0 || swapIdx >= highlights.length) return
+  async function addDivider(post) {
+    const order_index = post.highlights.length
+    const { data, error } = await supabase
+      .from('highlights')
+      .insert({ post_id: post.id, name: 'Divider', kind: 'divider', order_index })
+      .select()
+      .single()
+    if (error) { alert(error.message); return }
+    updatePostState(post.id, p => ({ ...p, highlights: [...p.highlights, data] }))
+  }
 
-    const temp = highlights[idx]
-    highlights[idx] = highlights[swapIdx]
-    highlights[swapIdx] = temp
+  async function reorderHighlight(post, draggedId, targetId) {
+    if (!draggedId || draggedId === targetId) return
+    const highlights = [...post.highlights]
+    const fromIdx = highlights.findIndex(h => h.id === draggedId)
+    const toIdx = highlights.findIndex(h => h.id === targetId)
+    if (fromIdx === -1 || toIdx === -1) return
+
+    const [moved] = highlights.splice(fromIdx, 1)
+    highlights.splice(toIdx, 0, moved)
     const reindexed = highlights.map((h, i) => ({ ...h, order_index: i }))
 
     updatePostState(post.id, p => ({ ...p, highlights: reindexed }))
     await Promise.all(reindexed.map(h => supabase.from('highlights').update({ order_index: h.order_index }).eq('id', h.id)))
   }
 
+  async function updateHighlight(post, highlightId, fields) {
+    updatePostState(post.id, p => ({ ...p, highlights: p.highlights.map(h => (h.id === highlightId ? { ...h, ...fields } : h)) }))
+    const { error } = await supabase.from('highlights').update(fields).eq('id', highlightId)
+    if (error) alert(error.message)
+  }
+
   async function removeHighlight(post, highlightId) {
     await supabase.from('highlights').delete().eq('id', highlightId)
     updatePostState(post.id, p => ({ ...p, highlights: p.highlights.filter(h => h.id !== highlightId) }))
+  }
+
+  function handleThumbnailUpload() {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.onchange = async () => {
+      const file = input.files[0]
+      if (!file) return
+
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Image must be under 5 MB.')
+        return
+      }
+
+      setUploadingThumb(true)
+      const path = `${user.id}/thumb-${Date.now()}-${file.name.replace(/\s+/g, '_')}`
+      const { error } = await supabase.storage.from('post-media').upload(path, file)
+      setUploadingThumb(false)
+
+      if (error) {
+        alert('Upload failed: ' + error.message)
+        return
+      }
+
+      const { data } = supabase.storage.from('post-media').getPublicUrl(path)
+      setForm(f => ({ ...f, thumbnailUrl: data.publicUrl }))
+    }
+    input.click()
   }
 
   function openNewForm() {
@@ -83,6 +130,7 @@ export default function Post() {
         : null,
       visitDate: post.locations?.date ?? '',
       content: post.content,
+      thumbnailUrl: post.thumbnail_url ?? null,
     })
     setShowForm(true)
   }
@@ -132,6 +180,7 @@ export default function Post() {
       location_id: locationId,
       title: form.title,
       content: form.content,
+      thumbnail_url: form.thumbnailUrl,
     })
 
     if (error) alert(error.message)
@@ -166,7 +215,7 @@ export default function Post() {
 
     const { error } = await supabase
       .from('posts')
-      .update({ title: form.title, content: form.content })
+      .update({ title: form.title, content: form.content, thumbnail_url: form.thumbnailUrl })
       .eq('id', editingPost.id)
 
     if (error) alert(error.message)
@@ -216,6 +265,33 @@ export default function Post() {
               onClear={() => setForm(f => ({ ...f, location: null }))}
             />
 
+            <div>
+              <p className="text-xs font-medium text-gray-600 mb-1.5">Cover image</p>
+              {form.thumbnailUrl ? (
+                <div className="relative w-full h-36 rounded-lg overflow-hidden group">
+                  <img src={form.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setForm(f => ({ ...f, thumbnailUrl: null }))}
+                    className="absolute top-2 right-2 p-1.5 bg-black/60 text-white rounded-full hover:bg-black/80"
+                    title="Remove cover image"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleThumbnailUpload}
+                  disabled={uploadingThumb}
+                  className="w-full h-24 flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-300 rounded-lg text-gray-400 hover:border-indigo-300 hover:text-indigo-500 transition-colors disabled:opacity-50"
+                >
+                  <ImagePlus className="w-5 h-5" />
+                  <span className="text-xs">{uploadingThumb ? 'Uploading…' : 'Choose a cover image for this trip'}</span>
+                </button>
+              )}
+            </div>
+
             {form.location && (
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1.5 text-xs text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded-lg w-fit">
@@ -250,7 +326,9 @@ export default function Post() {
                 <HighlightsEditor
                   highlights={editingPostLive.highlights ?? []}
                   onAdd={loc => addHighlight(editingPostLive, loc)}
-                  onMove={(id, dir) => moveHighlight(editingPostLive, id, dir)}
+                  onAddDivider={() => addDivider(editingPostLive)}
+                  onReorder={(draggedId, targetId) => reorderHighlight(editingPostLive, draggedId, targetId)}
+                  onUpdate={(id, fields) => updateHighlight(editingPostLive, id, fields)}
                   onRemove={id => removeHighlight(editingPostLive, id)}
                 />
               </div>
@@ -280,6 +358,9 @@ export default function Post() {
                 className="flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50"
                 onClick={() => setExpandedId(expandedId === post.id ? null : post.id)}
               >
+                {post.thumbnail_url && (
+                  <img src={post.thumbnail_url} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0 mr-3" />
+                )}
                 <div className="min-w-0 flex-1 pr-2">
                   <h3 className="font-semibold text-gray-900 truncate">{post.title}</h3>
                   <div className="flex items-center gap-2 mt-0.5">
@@ -322,7 +403,9 @@ export default function Post() {
                     <HighlightsEditor
                       highlights={post.highlights ?? []}
                       onAdd={loc => addHighlight(post, loc)}
-                      onMove={(id, dir) => moveHighlight(post, id, dir)}
+                      onAddDivider={() => addDivider(post)}
+                      onReorder={(draggedId, targetId) => reorderHighlight(post, draggedId, targetId)}
+                      onUpdate={(id, fields) => updateHighlight(post, id, fields)}
                       onRemove={id => removeHighlight(post, id)}
                     />
                   </div>

@@ -10,7 +10,7 @@ export default function StopCard({
   stop, isFirst, isLast, travelers, isDragging, isDragOver,
   onUpdate, onDelete, onMove, onSetLocation, onClearLocation,
   onAddBudgetItem, onUpdateBudgetItem, onRemoveBudgetItem,
-  onAddHighlight, onMoveHighlight, onUpdateHighlight, onRemoveHighlight,
+  onAddHighlight, onAddDivider, onReorderHighlight, onUpdateHighlight, onRemoveHighlight,
   onDragHandleStart, onDragHandleEnd,
 }) {
   const [showNotes, setShowNotes] = useState(true)
@@ -108,7 +108,8 @@ export default function StopCard({
           <HighlightsEditor
             highlights={stop.highlights ?? []}
             onAdd={loc => onAddHighlight(stop.id, loc)}
-            onMove={(id, dir) => onMoveHighlight(stop.id, id, dir)}
+            onAddDivider={() => onAddDivider(stop.id)}
+            onReorder={(draggedId, targetId) => onReorderHighlight(stop.id, draggedId, targetId)}
             onUpdate={(id, fields) => onUpdateHighlight(stop.id, id, fields)}
             onRemove={id => onRemoveHighlight(stop.id, id)}
           />

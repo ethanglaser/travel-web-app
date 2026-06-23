@@ -204,18 +204,24 @@ create table if not exists public.highlights (
   stop_id uuid references public.plan_stops(id) on delete cascade,
   post_id uuid references public.posts(id) on delete cascade,
   name text not null,
-  latitude double precision not null,
-  longitude double precision not null,
+  latitude double precision,
+  longitude double precision,
   note text,
-  kind text not null default 'sight' check (kind in ('sight', 'destination')),
+  kind text not null default 'sight' check (kind in ('sight', 'destination', 'divider')),
   order_index integer not null default 0,
   created_at timestamptz default now(),
   constraint highlights_one_parent check (
     (stop_id is not null and post_id is null) or (stop_id is null and post_id is not null)
+  ),
+  constraint highlights_divider_no_coords check (
+    (kind = 'divider' and latitude is null and longitude is null)
+    or (kind <> 'divider' and latitude is not null and longitude is not null)
   )
 );
 
 alter table public.highlights add column if not exists kind text not null default 'sight';
+alter table public.highlights alter column latitude drop not null;
+alter table public.highlights alter column longitude drop not null;
 
 alter table public.highlights enable row level security;
 
@@ -267,3 +273,10 @@ create policy "Users manage own plan transfers" on public.plan_transfers for all
     join public.plans on plans.id = plan_stops.plan_id
     where plan_stops.id = plan_transfers.from_stop_id and plans.user_id = auth.uid()
   ));
+
+-- ============================
+-- Post thumbnails
+-- ============================
+-- A cover image for a post/trip, chosen by the author, shown on the blog timeline.
+
+alter table public.posts add column if not exists thumbnail_url text;
