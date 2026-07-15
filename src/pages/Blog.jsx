@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { ChevronDown, ChevronUp, ArrowLeft, MapPin, Compass } from 'lucide-react'
-import { jsonToHtml } from '../lib/jsonToHtml'
+import PostContent from '../components/editor/PostContent'
 
 export default function Blog() {
   const { user, profile } = useAuth()
@@ -31,11 +31,15 @@ export default function Blog() {
   async function fetchPosts() {
     const { data } = await supabase
       .from('posts')
-      .select('*, locations(name)')
+      .select('*, locations(name, date)')
       .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-    if (data) setPosts(data)
+    if (data) setPosts([...data].sort((a, b) => new Date(tripDate(b)) - new Date(tripDate(a))))
     setLoading(false)
+  }
+
+  // Trips are ordered and labeled by when they were visited, not when the post was written.
+  function tripDate(post) {
+    return post.locations?.date || post.created_at
   }
 
   function formatDate(iso) {
@@ -52,7 +56,7 @@ export default function Blog() {
 
   // Group posts by year for year separators
   const grouped = posts.reduce((acc, post) => {
-    const year = formatYear(post.created_at)
+    const year = formatYear(tripDate(post))
     if (!acc[year]) acc[year] = []
     acc[year].push(post)
     return acc
@@ -147,7 +151,7 @@ export default function Blog() {
                                 <p className="font-semibold text-white text-lg truncate">{post.title}</p>
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1.5">
                                   <span className="text-xs text-slate-500">
-                                    {formatDate(post.created_at)}
+                                    {formatDate(tripDate(post))}
                                   </span>
                                   {post.locations?.name && (
                                     <span className="flex items-center gap-1 text-xs text-slate-400">
@@ -164,13 +168,14 @@ export default function Blog() {
 
                             {/* Expanded content */}
                             {isExpanded && (
-                              <div
+                              <PostContent
+                                content={post.content}
                                 className="px-5 pb-6 pt-1 border-t border-slate-800 prose prose-sm prose-invert max-w-none
                                   [&_img]:rounded-lg [&_img]:max-w-full
                                   [&_a]:text-indigo-400 [&_a]:underline
                                   [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-500/40 [&_blockquote]:pl-3 [&_blockquote]:text-slate-400
                                 "
-                                dangerouslySetInnerHTML={{ __html: post.content ? jsonToHtml(post.content) : '<p class="text-slate-500 italic">No content.</p>' }}
+                                emptyClassName="px-5 pb-6 pt-1 border-t border-slate-800 text-slate-500 italic"
                               />
                             )}
                           </div>

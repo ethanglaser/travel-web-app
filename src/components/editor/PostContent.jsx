@@ -1,0 +1,59 @@
+import { Fragment } from 'react'
+import Slideshow from './Slideshow'
+
+function renderInline(node) {
+  let el = node.text ?? ''
+  for (const mark of node.marks ?? []) {
+    if (mark.type === 'bold') el = <strong>{el}</strong>
+    else if (mark.type === 'italic') el = <em>{el}</em>
+    else if (mark.type === 'link') {
+      el = (
+        <a href={mark.attrs?.href} target="_blank" rel="noopener noreferrer">
+          {el}
+        </a>
+      )
+    }
+  }
+  return el
+}
+
+function renderNode(node, key) {
+  if (!node) return null
+  const kids = (node.content || []).map((child, i) =>
+    child.type === 'text' ? <Fragment key={i}>{renderInline(child)}</Fragment> : renderNode(child, i)
+  )
+
+  switch (node.type) {
+    case 'doc':
+      return <Fragment key={key}>{kids}</Fragment>
+    case 'paragraph':
+      return <p key={key}>{kids}</p>
+    case 'heading': {
+      const Tag = `h${node.attrs?.level || 2}`
+      return <Tag key={key}>{kids}</Tag>
+    }
+    case 'bulletList':
+      return <ul key={key}>{kids}</ul>
+    case 'orderedList':
+      return <ol key={key}>{kids}</ol>
+    case 'listItem':
+      return <li key={key}>{kids}</li>
+    case 'blockquote':
+      return <blockquote key={key}>{kids}</blockquote>
+    case 'horizontalRule':
+      return <hr key={key} />
+    case 'hardBreak':
+      return <br key={key} />
+    case 'image':
+      return <img key={key} src={node.attrs?.src} alt={node.attrs?.alt || ''} />
+    case 'slideshow':
+      return <Slideshow key={key} images={node.attrs?.images || []} />
+    default:
+      return <Fragment key={key}>{kids}</Fragment>
+  }
+}
+
+export default function PostContent({ content, className = '', emptyMessage = 'No content.', emptyClassName = 'italic text-gray-400' }) {
+  if (!content) return <p className={emptyClassName}>{emptyMessage}</p>
+  return <div className={className}>{renderNode(content, 'root')}</div>
+}

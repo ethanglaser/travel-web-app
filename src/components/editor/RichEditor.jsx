@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
+import SlideshowExtension from './SlideshowExtension'
 
 function ToolbarButton({ onClick, active, title, children }) {
   return (
@@ -31,6 +32,7 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
     extensions: [
       StarterKit.configure({ link: { openOnClick: false } }),
       Image.configure({ inline: false }),
+      SlideshowExtension,
       Placeholder.configure({ placeholder }),
     ],
     content: content ?? null,
@@ -68,6 +70,30 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
 
       const { data } = supabase.storage.from('post-media').getPublicUrl(path)
       editor.chain().focus().setImage({ src: data.publicUrl }).run()
+    }
+    input.click()
+  }
+
+  async function handleSlideshowUpload() {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.multiple = true
+    input.onchange = async () => {
+      const files = Array.from(input.files || [])
+      if (files.length === 0) return
+
+      const uploaded = []
+      for (const file of files) {
+        if (file.size > 5 * 1024 * 1024) continue
+        const path = `${user.id}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`
+        const { error } = await supabase.storage.from('post-media').upload(path, file)
+        if (!error) {
+          const { data } = supabase.storage.from('post-media').getPublicUrl(path)
+          uploaded.push({ src: data.publicUrl, alt: '' })
+        }
+      }
+      if (uploaded.length > 0) editor.chain().focus().insertSlideshow(uploaded).run()
     }
     input.click()
   }
@@ -134,6 +160,13 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
               className="px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 text-left whitespace-nowrap border-t border-gray-100"
             >
               Insert image URL
+            </button>
+            <button
+              type="button"
+              onClick={handleSlideshowUpload}
+              className="px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 text-left whitespace-nowrap border-t border-gray-100"
+            >
+              Insert slideshow (multiple photos)
             </button>
           </div>
         </div>

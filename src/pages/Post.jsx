@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import RichEditor from '../components/editor/RichEditor'
+import PostContent from '../components/editor/PostContent'
 import LocationSearch from '../components/map/LocationSearch'
 import HighlightsEditor from '../components/map/HighlightsEditor'
-import { jsonToHtml } from '../lib/jsonToHtml'
 import { PlusCircle, MapPin, MapPinned, Calendar, ChevronDown, ChevronUp, Trash2, Pencil, ImagePlus, X } from 'lucide-react'
 
 const EMPTY_FORM = { title: '', location: null, visitDate: '', content: null, thumbnailUrl: null }
@@ -29,9 +29,16 @@ export default function Post() {
       .from('posts')
       .select('*, locations(name, latitude, longitude, date), highlights(*)')
       .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
     if (error) console.error('fetchPosts failed:', error)
-    if (data) setPosts(data.map(p => ({ ...p, highlights: [...(p.highlights ?? [])].sort((a, b) => a.order_index - b.order_index) })))
+    if (data) {
+      const withSortedHighlights = data.map(p => ({ ...p, highlights: [...(p.highlights ?? [])].sort((a, b) => a.order_index - b.order_index) }))
+      setPosts(withSortedHighlights.sort((a, b) => new Date(tripDate(b)) - new Date(tripDate(a))))
+    }
+  }
+
+  // Posts are ordered by when the trip happened, not when the post was written.
+  function tripDate(post) {
+    return post.locations?.date || post.created_at
   }
 
   function updatePostState(postId, fn) {
@@ -369,7 +376,7 @@ export default function Post() {
                         <MapPin className="w-3 h-3" /> {post.locations.name}
                       </span>
                     )}
-                    <span className="text-xs text-gray-400">{formatDate(post.created_at)}</span>
+                    <span className="text-xs text-gray-400">{formatDate(tripDate(post))}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -392,9 +399,10 @@ export default function Post() {
               </div>
               {expandedId === post.id && (
                 <div className="border-t border-gray-100">
-                  <div
+                  <PostContent
+                    content={post.content}
                     className="px-4 pt-3 prose prose-sm max-w-none [&_img]:rounded-lg [&_img]:max-w-full [&_a]:text-indigo-600 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-200 [&_blockquote]:pl-3 [&_blockquote]:text-gray-600"
-                    dangerouslySetInnerHTML={{ __html: post.content ? jsonToHtml(post.content) : '<p class="text-gray-400 italic">No content.</p>' }}
+                    emptyClassName="px-4 pt-3 text-gray-400 italic"
                   />
                   <div className="px-4 pb-4 pt-3">
                     <p className="flex items-center gap-1.5 text-xs font-medium text-gray-600 mb-2">

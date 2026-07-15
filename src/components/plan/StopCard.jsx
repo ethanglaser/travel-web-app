@@ -107,6 +107,7 @@ export default function StopCard({
         {showHighlights && (
           <HighlightsEditor
             highlights={stop.highlights ?? []}
+            stopName={stop.name}
             onAdd={loc => onAddHighlight(stop.id, loc)}
             onAddDivider={() => onAddDivider(stop.id)}
             onReorder={(draggedId, targetId) => onReorderHighlight(stop.id, draggedId, targetId)}

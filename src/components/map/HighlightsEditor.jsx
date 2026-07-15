@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { GripVertical, Trash2, Camera, Flag, Minus } from 'lucide-react'
+import { GripVertical, Trash2, Camera, Flag, Minus, Download } from 'lucide-react'
 import LocationSearch from './LocationSearch'
 import HighlightsMap from './HighlightsMap'
+import { downloadKml } from '../../lib/exportKml'
 
 const KINDS = {
   sight: { label: 'Sight / Quick stop', icon: Camera, active: 'bg-amber-100 text-amber-700' },
   destination: { label: 'Destination / Longer visit', icon: Flag, active: 'bg-rose-100 text-rose-700' },
 }
 
-export default function HighlightsEditor({ highlights, onAdd, onAddDivider, onReorder, onUpdate, onRemove }) {
+export default function HighlightsEditor({ highlights, stopName, onAdd, onAddDivider, onReorder, onUpdate, onRemove }) {
   const [draggedId, setDraggedId] = useState(null)
   const [dragOverId, setDragOverId] = useState(null)
 
@@ -34,6 +35,16 @@ export default function HighlightsEditor({ highlights, onAdd, onAddDivider, onRe
         >
           <Minus className="w-3.5 h-3.5" /> Divider
         </button>
+        {highlights.some(h => h.kind !== 'divider') && (
+          <button
+            type="button"
+            onClick={() => downloadKml(highlights, stopName)}
+            title="Export pins as a KML file to import into Google My Maps"
+            className="flex items-center gap-1 text-xs text-gray-500 hover:text-amber-600 border border-gray-200 rounded-lg px-2 py-2 shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" /> Export
+          </button>
+        )}
       </div>
 
       {highlights.length > 0 && (
