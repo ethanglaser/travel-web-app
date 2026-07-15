@@ -1,0 +1,63 @@
+import { ChevronDown, ChevronUp, MapPin, Compass } from 'lucide-react'
+import PostContent from '../editor/PostContent'
+
+export default function PostCard({ post, isExpanded, isLinked, onToggle, formatDate, tripDate }) {
+  return (
+    <div
+      id={`post-${post.id}`}
+      className={`bg-slate-900 rounded-2xl border overflow-hidden transition-colors ${
+        isLinked ? 'border-indigo-400 ring-2 ring-indigo-500/30' : 'border-slate-800'
+      }`}
+    >
+      {post.thumbnail_url ? (
+        <img src={post.thumbnail_url} alt={post.title} className="w-full h-48 object-cover" />
+      ) : (
+        <div className="w-full h-48 flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900">
+          <Compass className="w-10 h-10 text-slate-600" />
+        </div>
+      )}
+
+      <button
+        className="w-full flex items-start justify-between gap-2 p-5 hover:bg-slate-800/50 text-left"
+        onClick={onToggle}
+      >
+        <div className="flex-1 min-w-0">
+          <p className="font-semibold text-white text-lg truncate">{post.title}</p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1.5">
+            <span className="text-xs text-slate-500">{formatDate(tripDate(post))}</span>
+            {post.locations?.name && (
+              <span className="flex items-center gap-1 text-xs text-slate-400">
+                <MapPin className="w-3 h-3" />
+                {post.locations.name}
+              </span>
+            )}
+          </div>
+          {post.tags?.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1.5">
+              {post.tags.map(tag => (
+                <span key={tag.id} className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+                  {tag.name}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="shrink-0 mt-0.5 text-slate-500">
+          {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+        </div>
+      </button>
+
+      {isExpanded && (
+        <PostContent
+          content={post.content}
+          className="px-5 pb-6 pt-1 border-t border-slate-800 prose prose-sm prose-invert max-w-none
+            [&_img]:rounded-lg [&_img]:max-w-full
+            [&_a]:text-indigo-400 [&_a]:underline
+            [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-500/40 [&_blockquote]:pl-3 [&_blockquote]:text-slate-400
+          "
+          emptyClassName="px-5 pb-6 pt-1 border-t border-slate-800 text-slate-500 italic"
+        />
+      )}
+    </div>
+  )
+}

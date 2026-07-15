@@ -22,7 +22,7 @@ export default function BudgetTable({ items, days, travelers, onAdd, onUpdate, o
           const totalHint = hasMultiplier ? `= ${formatCostRange(min, max, item.currency)} total` : null
 
           return (
-            <div key={item.id} className="grid grid-cols-[1fr_1fr_auto_auto_auto_auto] gap-1.5 px-2 py-1.5 items-center">
+            <div key={item.id} className="grid grid-cols-[1fr_1fr_auto_auto_auto_auto] gap-1.5 px-2 py-1.5 items-start">
               <input
                 type="text"
                 value={item.category}
@@ -30,12 +30,17 @@ export default function BudgetTable({ items, days, travelers, onAdd, onUpdate, o
                 placeholder="Category"
                 className="px-1.5 py-1 border border-transparent hover:border-gray-200 focus:border-amber-400 rounded text-sm focus:outline-none bg-transparent"
               />
-              <input
-                type="text"
+              <textarea
                 value={item.description ?? ''}
                 onChange={e => onUpdate(item.id, { description: e.target.value })}
                 placeholder="Details…"
-                className="px-1.5 py-1 border border-transparent hover:border-gray-200 focus:border-amber-400 rounded text-sm focus:outline-none bg-transparent"
+                rows={1}
+                ref={el => {
+                  if (!el) return
+                  el.style.height = 'auto'
+                  el.style.height = `${el.scrollHeight}px`
+                }}
+                className="px-1.5 py-1 border border-transparent hover:border-gray-200 focus:border-amber-400 rounded text-sm focus:outline-none bg-transparent resize-none overflow-hidden leading-snug"
               />
               <div className="flex flex-col items-end">
                 <div className="flex items-center gap-1">

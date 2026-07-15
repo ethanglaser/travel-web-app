@@ -262,8 +262,12 @@ create table if not exists public.plan_transfers (
   cost numeric not null default 0,
   cost_max numeric,
   currency text not null default 'USD',
+  per_person boolean not null default false,
   created_at timestamptz default now()
 );
+
+-- Run this if plan_transfers already exists from an earlier migration.
+alter table public.plan_transfers add column if not exists per_person boolean not null default false;
 
 alter table public.plan_transfers enable row level security;
 
@@ -280,3 +284,46 @@ create policy "Users manage own plan transfers" on public.plan_transfers for all
 -- A cover image for a post/trip, chosen by the author, shown on the blog timeline.
 
 alter table public.posts add column if not exists thumbnail_url text;
+
+-- ============================
+-- Tags
+-- ============================
+-- A fixed set of preset tags (user_id is null) plus per-user custom tags,
+-- attached to posts many-to-many so a blog can be filtered/grouped by tag.
+
+create table if not exists public.tags (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  name text not null,
+  created_at timestamptz default now()
+);
+
+-- NULLs don't collide under a plain unique constraint, so preset name
+-- uniqueness and per-user custom tag name uniqueness need separate partial indexes.
+create unique index if not exists tags_preset_name_unique on public.tags (name) where user_id is null;
+create unique index if not exists tags_user_name_unique on public.tags (user_id, name) where user_id is not null;
+
+create table if not exists public.post_tags (
+  post_id uuid references public.posts(id) on delete cascade not null,
+  tag_id uuid references public.tags(id) on delete cascade not null,
+  primary key (post_id, tag_id)
+);
+
+alter table public.tags enable row level security;
+alter table public.post_tags enable row level security;
+
+create policy "Tags are viewable by everyone" on public.tags for select using (true);
+create policy "Users create own custom tags" on public.tags for insert with check (auth.uid() = user_id);
+create policy "Users delete own custom tags" on public.tags for delete using (auth.uid() = user_id);
+
+create policy "Post tags are viewable by everyone" on public.post_tags for select using (true);
+create policy "Users manage own post tags" on public.post_tags for all
+  using (exists (select 1 from public.posts where posts.id = post_tags.post_id and posts.user_id = auth.uid()));
+
+insert into public.tags (user_id, name)
+select null, name from (values
+  ('National Park'), ('International'), ('Backpacking'), ('Camping'), ('Nature'),
+  ('City'), ('Weekend Trip'), ('Road Trip'), ('Beach'), ('Hiking'),
+  ('Mountains'), ('Food & Drink'), ('Culture'), ('Solo Travel'), ('Island')
+) as preset(name)
+on conflict (name) where user_id is null do nothing;

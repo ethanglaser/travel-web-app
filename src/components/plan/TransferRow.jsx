@@ -4,7 +4,7 @@ import { itemCostBounds, formatCostRange } from '../../lib/formatCurrency'
 
 const MODES = ['Flight', 'Train', 'Bus', 'Car', 'Ferry', 'Other']
 
-export default function TransferRow({ transfer, toName, onSet, onRemove }) {
+export default function TransferRow({ transfer, toName, travelers, onSet, onRemove }) {
   const [adding, setAdding] = useState(false)
 
   if (!transfer && !adding) {
@@ -20,8 +20,8 @@ export default function TransferRow({ transfer, toName, onSet, onRemove }) {
     )
   }
 
-  const t = transfer ?? { mode: 'Flight', description: '', cost: 0, cost_max: null, currency: 'USD' }
-  const { min, max } = itemCostBounds(t)
+  const t = transfer ?? { mode: 'Flight', description: '', cost: 0, cost_max: null, currency: 'USD', per_person: false }
+  const { min, max } = itemCostBounds(t, { travelers })
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 bg-white border border-dashed border-gray-300 rounded-lg px-2.5 py-1.5 text-xs">
@@ -60,6 +60,15 @@ export default function TransferRow({ transfer, toName, onSet, onRemove }) {
         title="High end of range (optional)"
         className="w-14 border border-transparent hover:border-gray-200 rounded px-1.5 py-0.5 text-right focus:outline-none focus:border-amber-400 bg-transparent placeholder:text-[10px]"
       />
+      <label className="flex items-center gap-1 text-gray-500" title="Cost entered is a per-person rate, not a total">
+        <input
+          type="checkbox"
+          checked={!!t.per_person}
+          onChange={e => onSet({ ...t, per_person: e.target.checked })}
+          className="accent-amber-500"
+        />
+        /pers
+      </label>
       <span className="text-gray-400 ml-1">{formatCostRange(min, max, t.currency)}</span>
       <button
         type="button"

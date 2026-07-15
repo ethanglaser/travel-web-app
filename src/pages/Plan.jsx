@@ -25,7 +25,7 @@ function planTotal(plan) {
   return (plan.plan_stops ?? []).reduce((acc, s) => {
     const days = stopDays(s)
     const { min, max } = sumBudgetItems(s.plan_budget_items ?? [], { days, travelers: plan.travelers })
-    const t = s.transfer ? itemCostBounds(s.transfer) : { min: 0, max: 0 }
+    const t = s.transfer ? itemCostBounds(s.transfer, { travelers: plan.travelers }) : { min: 0, max: 0 }
     return { min: acc.min + min + t.min, max: acc.max + max + t.max }
   }, { min: 0, max: 0 })
 }
@@ -483,6 +483,7 @@ export default function Plan() {
                             <TransferRow
                               transfer={stop.transfer}
                               toName={plan.plan_stops[i + 1]?.name}
+                              travelers={plan.travelers}
                               onSet={fields => setTransfer(plan, stop.id, fields)}
                               onRemove={() => removeTransfer(plan, stop.id)}
                             />

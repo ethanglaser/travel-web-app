@@ -5,9 +5,10 @@ import RichEditor from '../components/editor/RichEditor'
 import PostContent from '../components/editor/PostContent'
 import LocationSearch from '../components/map/LocationSearch'
 import HighlightsEditor from '../components/map/HighlightsEditor'
+import TagPicker from '../components/post/TagPicker'
 import { PlusCircle, MapPin, MapPinned, Calendar, ChevronDown, ChevronUp, Trash2, Pencil, ImagePlus, X } from 'lucide-react'
 
-const EMPTY_FORM = { title: '', location: null, visitDate: '', content: null, thumbnailUrl: null }
+const EMPTY_FORM = { title: '', location: null, visitDate: '', content: null, thumbnailUrl: null, tagIds: [] }
 
 export default function Post() {
   const { user } = useAuth()
@@ -18,22 +19,58 @@ export default function Post() {
   const [saving, setSaving] = useState(false)
   const [expandedId, setExpandedId] = useState(null)
   const [uploadingThumb, setUploadingThumb] = useState(false)
+  const [allTags, setAllTags] = useState([])
   const editingPostLive = editingPost ? posts.find(p => p.id === editingPost.id) ?? editingPost : null
 
   useEffect(() => {
-    if (user) fetchPosts()
+    if (user) { fetchPosts(); fetchTags() }
   }, [user])
 
   async function fetchPosts() {
     const { data, error } = await supabase
       .from('posts')
-      .select('*, locations(name, latitude, longitude, date), highlights(*)')
+      .select('*, locations(name, latitude, longitude, date), highlights(*), post_tags(tags(id, name))')
       .eq('user_id', user.id)
     if (error) console.error('fetchPosts failed:', error)
     if (data) {
-      const withSortedHighlights = data.map(p => ({ ...p, highlights: [...(p.highlights ?? [])].sort((a, b) => a.order_index - b.order_index) }))
-      setPosts(withSortedHighlights.sort((a, b) => new Date(tripDate(b)) - new Date(tripDate(a))))
+      const withExtras = data.map(p => ({
+        ...p,
+        highlights: [...(p.highlights ?? [])].sort((a, b) => a.order_index - b.order_index),
+        tags: (p.post_tags ?? []).map(pt => pt.tags),
+      }))
+      setPosts(withExtras.sort((a, b) => new Date(tripDate(b)) - new Date(tripDate(a))))
     }
+  }
+
+  async function fetchTags() {
+    const { data, error } = await supabase
+      .from('tags')
+      .select('*')
+      .or(`user_id.is.null,user_id.eq.${user.id}`)
+      .order('name')
+    if (error) console.error('fetchTags failed:', error)
+    if (data) setAllTags(data)
+  }
+
+  async function createTag(name) {
+    const { data, error } = await supabase.from('tags').insert({ user_id: user.id, name }).select().single()
+    if (error) { alert(error.message); return }
+    setAllTags(prev => [...prev, data].sort((a, b) => a.name.localeCompare(b.name)))
+    setForm(f => ({ ...f, tagIds: [...f.tagIds, data.id] }))
+  }
+
+  function toggleTag(tagId) {
+    setForm(f => ({
+      ...f,
+      tagIds: f.tagIds.includes(tagId) ? f.tagIds.filter(id => id !== tagId) : [...f.tagIds, tagId],
+    }))
+  }
+
+  async function syncPostTags(postId) {
+    await supabase.from('post_tags').delete().eq('post_id', postId)
+    if (form.tagIds.length === 0) return
+    const { error } = await supabase.from('post_tags').insert(form.tagIds.map(tag_id => ({ post_id: postId, tag_id })))
+    if (error) alert(error.message)
   }
 
   // Posts are ordered by when the trip happened, not when the post was written.
@@ -138,6 +175,7 @@ export default function Post() {
       visitDate: post.locations?.date ?? '',
       content: post.content,
       thumbnailUrl: post.thumbnail_url ?? null,
+      tagIds: (post.tags ?? []).map(t => t.id),
     })
     setShowForm(true)
   }
@@ -181,17 +219,18 @@ export default function Post() {
       locationId = loc?.id ?? null
     }
 
-    const { error } = await supabase.from('posts').insert({
+    const { data: post, error } = await supabase.from('posts').insert({
       user_id: user.id,
       trip_id: trip.id,
       location_id: locationId,
       title: form.title,
       content: form.content,
       thumbnail_url: form.thumbnailUrl,
-    })
+    }).select().single()
 
-    if (error) alert(error.message)
-    else { closeForm(); fetchPosts() }
+    if (error) { alert(error.message); return }
+    await syncPostTags(post.id)
+    closeForm(); fetchPosts()
   }
 
   async function updatePost() {
@@ -225,8 +264,9 @@ export default function Post() {
       .update({ title: form.title, content: form.content, thumbnail_url: form.thumbnailUrl })
       .eq('id', editingPost.id)
 
-    if (error) alert(error.message)
-    else { closeForm(); fetchPosts() }
+    if (error) { alert(error.message); return }
+    await syncPostTags(editingPost.id)
+    closeForm(); fetchPosts()
   }
 
   async function deletePost(postId) {
@@ -318,6 +358,13 @@ export default function Post() {
               </div>
             )}
 
+            <TagPicker
+              tags={allTags}
+              selectedIds={form.tagIds}
+              onToggle={toggleTag}
+              onCreate={createTag}
+            />
+
             <RichEditor
               key={editingPost?.id ?? 'new'}
               content={form.content}
@@ -378,6 +425,15 @@ export default function Post() {
                     )}
                     <span className="text-xs text-gray-400">{formatDate(tripDate(post))}</span>
                   </div>
+                  {post.tags?.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {post.tags.map(tag => (
+                        <span key={tag.id} className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600">
+                          {tag.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <button
