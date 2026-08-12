@@ -342,3 +342,24 @@ from public.posts
 where posts.location_id = locations.id and locations.post_id is null;
 
 alter table public.posts drop column if exists location_id;
+
+-- ============================
+-- AI usage (rate limiting for the AI plan-assist edge function)
+-- ============================
+-- One row per user per day; the edge function increments this with the
+-- service role key (bypassing RLS) before calling Claude, and rejects the
+-- request once the day's count exceeds its limit. Regular clients can only
+-- read their own row — writes are edge-function-only by omission of any
+-- insert/update policy.
+
+create table if not exists public.ai_usage (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade not null,
+  day date not null default current_date,
+  count integer not null default 0,
+  unique (user_id, day)
+);
+
+alter table public.ai_usage enable row level security;
+
+create policy "Users view own ai usage" on public.ai_usage for select using (auth.uid() = user_id);

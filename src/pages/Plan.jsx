@@ -7,7 +7,7 @@ import TransferRow from '../components/plan/TransferRow'
 import { formatCostRange, sumBudgetItems, itemCostBounds } from '../lib/formatCurrency'
 import { DEFAULT_BUDGET_CATEGORIES } from '../lib/planCategories'
 import { stopDays } from '../lib/stopDays'
-import { PlusCircle, ChevronDown, ChevronUp, Trash2, Calendar, Users } from 'lucide-react'
+import { PlusCircle, ChevronDown, ChevronUp, Trash2, Calendar, Users, Sparkles } from 'lucide-react'
 
 function sortPlan(plan) {
   const stops = [...(plan.plan_stops ?? [])]
@@ -43,11 +43,14 @@ export default function Plan() {
   const [showForm, setShowForm] = useState(false)
   const [title, setTitle] = useState('')
   const [travelers, setTravelers] = useState(1)
+  const [aiDescription, setAiDescription] = useState('')
   const [saving, setSaving] = useState(false)
   const [expandedId, setExpandedId] = useState(null)
   const [overviewOpenId, setOverviewOpenId] = useState(null)
   const [draggedStopId, setDraggedStopId] = useState(null)
   const [dragOverStopId, setDragOverStopId] = useState(null)
+  const [aiReview, setAiReview] = useState({})
+  const [aiReviewLoadingId, setAiReviewLoadingId] = useState(null)
 
   useEffect(() => {
     if (user) fetchPlans()
@@ -78,16 +81,93 @@ export default function Plan() {
       .single()
     if (tripError) { alert(tripError.message); setSaving(false); return }
 
-    const { error } = await supabase.from('plans').insert({
-      user_id: user.id, title, trip_id: trip.id, travelers,
-    })
+    const { data: newPlan, error } = await supabase.from('plans')
+      .insert({ user_id: user.id, title, trip_id: trip.id, travelers })
+      .select()
+      .single()
+    if (error) { alert(error.message); setSaving(false); return }
 
-    if (error) alert(error.message)
-    else {
-      setShowForm(false); setTitle(''); setTravelers(1)
-      fetchPlans()
+    if (aiDescription.trim()) {
+      await generateDraftStops(newPlan, aiDescription.trim())
     }
+
+    setShowForm(false); setTitle(''); setTravelers(1); setAiDescription('')
+    await fetchPlans()
+    setExpandedId(newPlan.id)
     setSaving(false)
+  }
+
+  function textToTiptapDoc(text) {
+    if (!text) return null
+    return { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }
+  }
+
+  function extractPlainText(doc) {
+    if (!doc) return ''
+    if (typeof doc === 'string') return doc
+    let text = ''
+    function walk(node) {
+      if (!node) return
+      if (node.text) text += node.text
+      if (node.content) node.content.forEach(walk)
+      if (node.type === 'paragraph') text += '\n'
+    }
+    walk(doc)
+    return text.trim()
+  }
+
+  async function generateDraftStops(plan, description) {
+    const { data, error } = await supabase.functions.invoke('ai-plan-assist', {
+      body: { mode: 'generate', description, travelers: plan.travelers },
+    })
+    if (error) { alert(error.message ?? 'AI generation failed'); return }
+    if (data?.error) { alert(data.error); return }
+
+    const stops = data?.stops ?? []
+    for (let i = 0; i < stops.length; i++) {
+      const s = stops[i]
+      const { data: stopRow, error: stopError } = await supabase
+        .from('plan_stops')
+        .insert({
+          plan_id: plan.id, name: s.name, order_index: i,
+          duration_days: s.duration_days ?? null, notes: textToTiptapDoc(s.notes),
+        })
+        .select()
+        .single()
+      if (stopError) { console.error(stopError); continue }
+
+      const items = (s.budget_items ?? []).map((it, j) => ({
+        stop_id: stopRow.id, category: it.category, description: it.description,
+        cost: Number(it.cost) || 0, per_person: !!it.per_person, per_day: !!it.per_day, order_index: j,
+      }))
+      if (items.length) await supabase.from('plan_budget_items').insert(items)
+    }
+  }
+
+  async function requestAiReview(plan) {
+    setAiReviewLoadingId(plan.id)
+    try {
+      const summary = {
+        title: plan.title,
+        travelers: plan.travelers,
+        stops: plan.plan_stops.map(s => ({
+          name: s.name, start_date: s.start_date, end_date: s.end_date,
+          notes: extractPlainText(s.notes),
+          budget_items: (s.plan_budget_items ?? []).map(it => ({
+            category: it.category, cost: it.cost, cost_max: it.cost_max,
+            per_person: it.per_person, per_day: it.per_day,
+          })),
+        })),
+      }
+      const { data, error } = await supabase.functions.invoke('ai-plan-assist', {
+        body: { mode: 'review', plan: summary },
+      })
+      if (error) { alert(error.message ?? 'AI review failed'); return }
+      if (data?.error) { alert(data.error); return }
+      setAiReview(prev => ({ ...prev, [plan.id]: data.review }))
+    } finally {
+      setAiReviewLoadingId(null)
+    }
   }
 
   async function deletePlan(plan) {
@@ -369,6 +449,19 @@ export default function Plan() {
               />
             </label>
 
+            <label className="block text-sm text-gray-600">
+              <span className="flex items-center gap-1.5 mb-1">
+                <Sparkles className="w-4 h-4 text-amber-500" /> Describe your trip for an AI draft (optional)
+              </span>
+              <textarea
+                value={aiDescription}
+                onChange={e => setAiDescription(e.target.value)}
+                rows={2}
+                placeholder="e.g. 10 days in Japan, mix of cities and nature, moderate budget"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </label>
+
             <p className="text-xs text-gray-400">Add destinations and budgets once the plan is created.</p>
 
             <div className="flex gap-2 justify-end">
@@ -376,7 +469,7 @@ export default function Plan() {
                 Cancel
               </button>
               <button type="submit" disabled={saving} className="px-4 py-2 bg-amber-500 text-white text-sm rounded-lg hover:bg-amber-600 disabled:opacity-50">
-                {saving ? 'Saving…' : 'Create Plan'}
+                {saving ? (aiDescription.trim() ? 'Generating draft…' : 'Saving…') : 'Create Plan'}
               </button>
             </div>
           </form>
@@ -446,6 +539,30 @@ export default function Plan() {
                     {overviewOpenId === plan.id && (
                       <RichEditor content={plan.content} onChange={c => updateOverview(plan, c)} placeholder="High-level trip ideas, flights, links…" />
                     )}
+
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => requestAiReview(plan)}
+                        disabled={aiReviewLoadingId === plan.id || (plan.plan_stops?.length ?? 0) === 0}
+                        className="flex items-center gap-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200 disabled:opacity-50"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        {aiReviewLoadingId === plan.id ? 'Reviewing…' : 'AI Review'}
+                      </button>
+                      {aiReview[plan.id] && (
+                        <div className="mt-2 bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-gray-700 whitespace-pre-wrap relative">
+                          <button
+                            type="button"
+                            onClick={() => setAiReview(prev => { const next = { ...prev }; delete next[plan.id]; return next })}
+                            className="absolute top-2 right-2 text-xs text-gray-400 hover:text-gray-600"
+                          >
+                            Dismiss
+                          </button>
+                          {aiReview[plan.id]}
+                        </div>
+                      )}
+                    </div>
 
                     <div className="space-y-2">
                       {plan.plan_stops.map((stop, i) => (
