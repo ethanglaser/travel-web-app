@@ -21,6 +21,11 @@ const Slideshow = Node.create({
         },
         renderHTML: attrs => ({ 'data-images': JSON.stringify(attrs.images || []) }),
       },
+      width: {
+        default: '60%',
+        parseHTML: element => element.getAttribute('data-width') || '60%',
+        renderHTML: attrs => ({ 'data-width': attrs.width || '60%' }),
+      },
     }
   },
 

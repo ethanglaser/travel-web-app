@@ -1,18 +1,19 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
-export default function Slideshow({ images }) {
+export default function Slideshow({ images, width, editable = false, onCaptionChange }) {
   const [index, setIndex] = useState(0)
   if (!images || images.length === 0) return null
 
   const clamped = Math.min(index, images.length - 1)
+  const current = images[clamped]
   const prev = () => setIndex(i => (i - 1 + images.length) % images.length)
   const next = () => setIndex(i => (i + 1) % images.length)
 
   return (
-    <div className="not-prose w-full max-w-sm mx-auto my-3">
+    <div className="not-prose mx-auto my-3" style={{ width: width || '60%', minWidth: 160 }}>
       <div className="relative rounded-lg overflow-hidden bg-gray-100 aspect-[4/3]">
-        <img src={images[clamped].src} alt={images[clamped].alt || ''} className="w-full h-full object-cover" />
+        <img src={current.src} alt={current.alt || ''} className="w-full h-full object-cover" />
         {images.length > 1 && (
           <>
             <button
@@ -49,6 +50,20 @@ export default function Slideshow({ images }) {
             />
           ))}
         </div>
+      )}
+      {editable ? (
+        <input
+          type="text"
+          value={current.caption || ''}
+          onChange={e => onCaptionChange?.(clamped, e.target.value)}
+          onKeyDown={e => e.stopPropagation()}
+          placeholder="Add a caption for this photo…"
+          className="mt-1.5 w-full text-xs text-gray-500 text-center italic bg-transparent border-none focus:outline-none focus:ring-0 placeholder:text-gray-300"
+        />
+      ) : (
+        current.caption && (
+          <p className="mt-1.5 text-xs text-gray-500 text-center italic">{current.caption}</p>
+        )
       )}
     </div>
   )

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { NodeViewWrapper } from '@tiptap/react'
 import { ImagePlus, Trash2, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -9,6 +9,32 @@ export default function SlideshowNodeView({ node, updateAttributes, deleteNode }
   const { user } = useAuth()
   const [uploading, setUploading] = useState(false)
   const images = node.attrs.images || []
+  const width = node.attrs.width || '60%'
+  const slideRef = useRef(null)
+
+  function startResize(e) {
+    e.preventDefault()
+    const el = slideRef.current
+    const parentWidth = el.parentElement.offsetWidth
+    const startX = e.clientX
+    const startWidth = el.offsetWidth
+
+    function onMove(ev) {
+      const newWidth = startWidth + (ev.clientX - startX)
+      const pct = Math.min(100, Math.max(25, Math.round((newWidth / parentWidth) * 100)))
+      updateAttributes({ width: `${pct}%` })
+    }
+    function onUp() {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+
+  function handleCaptionChange(i, caption) {
+    updateAttributes({ images: images.map((img, idx) => (idx === i ? { ...img, caption } : img)) })
+  }
 
   function addImages() {
     const input = document.createElement('input')
@@ -27,7 +53,7 @@ export default function SlideshowNodeView({ node, updateAttributes, deleteNode }
         const { error } = await supabase.storage.from('post-media').upload(path, file)
         if (!error) {
           const { data } = supabase.storage.from('post-media').getPublicUrl(path)
-          uploaded.push({ src: data.publicUrl, alt: '' })
+          uploaded.push({ src: data.publicUrl, alt: '', caption: '' })
         }
       }
       setUploading(false)
@@ -45,7 +71,14 @@ export default function SlideshowNodeView({ node, updateAttributes, deleteNode }
   return (
     <NodeViewWrapper className="my-3">
       <div className="border border-gray-200 rounded-lg p-3 bg-gray-50 not-prose">
-        <Slideshow images={images} />
+        <div ref={slideRef} className="relative group/resize mx-auto" style={{ width }}>
+          <Slideshow images={images} width="100%" editable onCaptionChange={handleCaptionChange} />
+          <div
+            onPointerDown={startResize}
+            className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-white border border-gray-300 rounded-sm cursor-nwse-resize opacity-0 group-hover/resize:opacity-100 transition-opacity"
+            title="Drag to resize"
+          />
+        </div>
         <div className="flex items-center justify-between gap-2 mt-3 flex-wrap">
           <div className="flex flex-wrap gap-1.5">
             {images.map((img, i) => (

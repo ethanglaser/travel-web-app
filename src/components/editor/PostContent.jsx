@@ -55,7 +55,7 @@ function renderNode(node, key) {
       )
     }
     case 'slideshow':
-      return <Slideshow key={key} images={node.attrs?.images || []} />
+      return <Slideshow key={key} images={node.attrs?.images || []} width={node.attrs?.width} />
     case 'miniMap':
       return (
         <div key={key} className="not-prose my-3 mx-auto" style={{ width: node.attrs?.width || '100%' }}>
