@@ -45,8 +45,15 @@ function renderNode(node, key) {
       return <hr key={key} />
     case 'hardBreak':
       return <br key={key} />
-    case 'image':
-      return <img key={key} src={node.attrs?.src} alt={node.attrs?.alt || ''} />
+    case 'image': {
+      const { src, alt, caption, width } = node.attrs || {}
+      return (
+        <figure key={key} className="not-prose mx-auto my-3" style={{ width: width || '100%' }}>
+          <img src={src} alt={alt || ''} className="w-full rounded-lg block" />
+          {caption && <figcaption className="mt-1.5 text-xs text-gray-500 text-center italic">{caption}</figcaption>}
+        </figure>
+      )
+    }
     case 'slideshow':
       return <Slideshow key={key} images={node.attrs?.images || []} />
     case 'miniMap':

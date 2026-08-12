@@ -1,6 +1,5 @@
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import {
   Bold, Italic, List, ListOrdered, Link as LinkIcon,
@@ -8,6 +7,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
+import ImageExtension from './ImageExtension'
 import SlideshowExtension from './SlideshowExtension'
 import MiniMapExtension from './MiniMapExtension'
 
@@ -32,7 +32,7 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false } }),
-      Image.configure({ inline: false }),
+      ImageExtension,
       SlideshowExtension,
       MiniMapExtension,
       Placeholder.configure({ placeholder }),
