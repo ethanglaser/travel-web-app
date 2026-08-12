@@ -34,6 +34,7 @@ export default function Feed() {
       .from('posts')
       .select('*, profiles(username, avatar_url), locations(name)')
       .in('user_id', followingIds)
+      .eq('status', 'published')
       .order('created_at', { ascending: false })
       .limit(50)
 

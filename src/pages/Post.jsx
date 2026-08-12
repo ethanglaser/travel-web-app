@@ -168,15 +168,15 @@ export default function Post() {
     setMigratingHighlightIds([])
   }
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e, status) {
     e.preventDefault()
     setSaving(true)
-    if (editingPost) await updatePost()
-    else await createPost()
+    if (editingPost) await updatePost(status)
+    else await createPost(status)
     setSaving(false)
   }
 
-  async function createPost() {
+  async function createPost(status) {
     const { data: trip, error: tripError } = await supabase
       .from('trips')
       .insert({ user_id: user.id, title: form.title, status: 'visited' })
@@ -191,6 +191,7 @@ export default function Post() {
       title: form.title,
       content: form.content,
       thumbnail_url: form.thumbnailUrl,
+      status,
     }).select().single()
 
     if (error) { alert(error.message); return }
@@ -213,7 +214,7 @@ export default function Post() {
     closeForm(); fetchPosts()
   }
 
-  async function updatePost() {
+  async function updatePost(status) {
     const existingIds = new Set((editingPost.locations ?? []).map(l => l.id))
     const keptIds = new Set(form.locations.filter(l => l.id).map(l => l.id))
     const toDelete = [...existingIds].filter(id => !keptIds.has(id))
@@ -240,7 +241,7 @@ export default function Post() {
 
     const { error } = await supabase
       .from('posts')
-      .update({ title: form.title, content: form.content, thumbnail_url: form.thumbnailUrl })
+      .update({ title: form.title, content: form.content, thumbnail_url: form.thumbnailUrl, status })
       .eq('id', editingPost.id)
 
     if (error) { alert(error.message); return }
@@ -278,7 +279,7 @@ export default function Post() {
         </div>
 
         {showForm && (
-          <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-gray-200 p-4 mb-4 space-y-3">
+          <form onSubmit={e => handleSubmit(e, 'published')} className="bg-white rounded-xl border border-gray-200 p-4 mb-4 space-y-3">
             <h2 className="font-semibold text-gray-900">{editingPost ? 'Edit post' : 'New travel post'}</h2>
 
             <input
@@ -345,8 +346,16 @@ export default function Post() {
               <button type="button" onClick={closeForm} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900">
                 Cancel
               </button>
+              <button
+                type="button"
+                onClick={e => handleSubmit(e, 'draft')}
+                disabled={saving}
+                className="px-4 py-2 bg-gray-100 text-gray-700 text-sm rounded-lg hover:bg-gray-200 disabled:opacity-50"
+              >
+                {saving ? 'Saving…' : 'Save draft'}
+              </button>
               <button type="submit" disabled={saving} className="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 disabled:opacity-50">
-                {saving ? 'Saving…' : editingPost ? 'Save changes' : 'Publish'}
+                {saving ? 'Saving…' : editingPost?.status === 'published' ? 'Save changes' : 'Publish'}
               </button>
             </div>
           </form>
@@ -369,7 +378,14 @@ export default function Post() {
                   <img src={post.thumbnail_url} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0 mr-3" />
                 )}
                 <div className="min-w-0 flex-1 pr-2">
-                  <h3 className="font-semibold text-gray-900 truncate">{post.title}</h3>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="font-semibold text-gray-900 truncate">{post.title}</h3>
+                    {post.status === 'draft' && (
+                      <span className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                        Draft
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-2 mt-0.5">
                     {post.locations?.length > 0 && (
                       <span className="flex items-center gap-1 text-xs text-gray-500 truncate">

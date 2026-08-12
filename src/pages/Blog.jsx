@@ -35,6 +35,7 @@ export default function Blog() {
       .from('posts')
       .select('*, locations(name, date), highlights(*), post_tags(tags(id, name))')
       .eq('user_id', user.id)
+      .eq('status', 'published')
     if (data) {
       const withTags = data.map(p => ({ ...p, tags: (p.post_tags ?? []).map(pt => pt.tags) }))
       setPosts(withTags.sort((a, b) => new Date(tripDate(b)) - new Date(tripDate(a))))

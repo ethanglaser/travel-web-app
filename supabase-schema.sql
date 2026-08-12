@@ -344,6 +344,15 @@ where posts.location_id = locations.id and locations.post_id is null;
 alter table public.posts drop column if exists location_id;
 
 -- ============================
+-- Draft posts
+-- ============================
+-- A post can be saved as a draft: it still shows up in "My Posts" for the
+-- owner to keep editing, but is excluded from the public blog and from
+-- followers' feeds until published.
+
+alter table public.posts add column if not exists status text not null default 'published' check (status in ('draft', 'published'));
+
+-- ============================
 -- AI usage (rate limiting for the AI plan-assist edge function)
 -- ============================
 -- One row per user per day; the edge function increments this with the
