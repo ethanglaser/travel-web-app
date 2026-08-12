@@ -42,9 +42,11 @@ export default function Blog() {
     setLoading(false)
   }
 
-  // Trips are ordered and labeled by when they were visited, not when the post was written.
+  // Trips are ordered and labeled by when they were visited, not when the post was written — the
+  // earliest pinned location date, since a multi-stop trip's pins can span several days.
   function tripDate(post) {
-    return post.locations?.date || post.created_at
+    const dates = (post.locations ?? []).map(l => l.date).filter(Boolean).sort()
+    return dates[0] || post.created_at
   }
 
   function formatDate(iso) {

@@ -3,12 +3,12 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import RichEditor from '../components/editor/RichEditor'
 import PostContent from '../components/editor/PostContent'
-import LocationSearch from '../components/map/LocationSearch'
 import HighlightsEditor from '../components/map/HighlightsEditor'
+import PostLocationsEditor from '../components/post/PostLocationsEditor'
 import TagPicker from '../components/post/TagPicker'
-import { PlusCircle, MapPin, MapPinned, Calendar, ChevronDown, ChevronUp, Trash2, Pencil, ImagePlus, X } from 'lucide-react'
+import { PlusCircle, MapPin, MapPinned, ChevronDown, ChevronUp, Trash2, Pencil, ImagePlus, X } from 'lucide-react'
 
-const EMPTY_FORM = { title: '', location: null, visitDate: '', content: null, thumbnailUrl: null, tagIds: [] }
+const EMPTY_FORM = { title: '', locations: [], content: null, thumbnailUrl: null, tagIds: [] }
 
 export default function Post() {
   const { user } = useAuth()
@@ -29,7 +29,7 @@ export default function Post() {
   async function fetchPosts() {
     const { data, error } = await supabase
       .from('posts')
-      .select('*, locations(name, latitude, longitude, date), highlights(*), post_tags(tags(id, name))')
+      .select('*, locations(*), highlights(*), post_tags(tags(id, name))')
       .eq('user_id', user.id)
     if (error) console.error('fetchPosts failed:', error)
     if (data) {
@@ -73,9 +73,11 @@ export default function Post() {
     if (error) alert(error.message)
   }
 
-  // Posts are ordered by when the trip happened, not when the post was written.
+  // Posts are ordered by when the trip happened, not when the post was written — the earliest
+  // pinned location date, since a multi-stop trip's pins can span several days.
   function tripDate(post) {
-    return post.locations?.date || post.created_at
+    const dates = (post.locations ?? []).map(l => l.date).filter(Boolean).sort()
+    return dates[0] || post.created_at
   }
 
   function updatePostState(postId, fn) {
@@ -159,6 +161,21 @@ export default function Post() {
     input.click()
   }
 
+  function addLocation(loc) {
+    setForm(f => ({
+      ...f,
+      locations: [...f.locations, { clientId: crypto.randomUUID(), name: loc.name, latitude: loc.latitude, longitude: loc.longitude, date: '' }],
+    }))
+  }
+
+  function removeLocation(clientId) {
+    setForm(f => ({ ...f, locations: f.locations.filter(l => l.clientId !== clientId) }))
+  }
+
+  function updateLocationDate(clientId, date) {
+    setForm(f => ({ ...f, locations: f.locations.map(l => (l.clientId === clientId ? { ...l, date } : l)) }))
+  }
+
   function openNewForm() {
     setEditingPost(null)
     setForm(EMPTY_FORM)
@@ -169,10 +186,7 @@ export default function Post() {
     setEditingPost(post)
     setForm({
       title: post.title,
-      location: post.locations
-        ? { name: post.locations.name, latitude: post.locations.latitude, longitude: post.locations.longitude }
-        : null,
-      visitDate: post.locations?.date ?? '',
+      locations: (post.locations ?? []).map(l => ({ clientId: l.id, id: l.id, name: l.name, latitude: l.latitude, longitude: l.longitude, date: l.date ?? '' })),
       content: post.content,
       thumbnailUrl: post.thumbnail_url ?? null,
       tagIds: (post.tags ?? []).map(t => t.id),
@@ -203,60 +217,57 @@ export default function Post() {
 
     if (tripError) { alert(tripError.message); return }
 
-    let locationId = null
-    if (form.location) {
-      const { data: loc } = await supabase
-        .from('locations')
-        .insert({
-          trip_id: trip.id,
-          name: form.location.name,
-          latitude: form.location.latitude,
-          longitude: form.location.longitude,
-          date: form.visitDate || null,
-        })
-        .select()
-        .single()
-      locationId = loc?.id ?? null
-    }
-
     const { data: post, error } = await supabase.from('posts').insert({
       user_id: user.id,
       trip_id: trip.id,
-      location_id: locationId,
       title: form.title,
       content: form.content,
       thumbnail_url: form.thumbnailUrl,
     }).select().single()
 
     if (error) { alert(error.message); return }
+
+    if (form.locations.length > 0) {
+      const { error: locError } = await supabase.from('locations').insert(
+        form.locations.map(l => ({
+          trip_id: trip.id,
+          post_id: post.id,
+          name: l.name,
+          latitude: l.latitude,
+          longitude: l.longitude,
+          date: l.date || null,
+        }))
+      )
+      if (locError) alert(locError.message)
+    }
+
     await syncPostTags(post.id)
     closeForm(); fetchPosts()
   }
 
   async function updatePost() {
-    if (form.location && editingPost.location_id) {
-      await supabase
-        .from('locations')
-        .update({
-          name: form.location.name,
-          latitude: form.location.latitude,
-          longitude: form.location.longitude,
-          date: form.visitDate || null,
-        })
-        .eq('id', editingPost.location_id)
-    } else if (form.location && !editingPost.location_id) {
-      const { data: loc } = await supabase
-        .from('locations')
-        .insert({
+    const existingIds = new Set((editingPost.locations ?? []).map(l => l.id))
+    const keptIds = new Set(form.locations.filter(l => l.id).map(l => l.id))
+    const toDelete = [...existingIds].filter(id => !keptIds.has(id))
+
+    if (toDelete.length > 0) await supabase.from('locations').delete().in('id', toDelete)
+
+    for (const loc of form.locations) {
+      if (loc.id) {
+        await supabase
+          .from('locations')
+          .update({ name: loc.name, latitude: loc.latitude, longitude: loc.longitude, date: loc.date || null })
+          .eq('id', loc.id)
+      } else {
+        await supabase.from('locations').insert({
           trip_id: editingPost.trip_id,
-          name: form.location.name,
-          latitude: form.location.latitude,
-          longitude: form.location.longitude,
-          date: form.visitDate || null,
+          post_id: editingPost.id,
+          name: loc.name,
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          date: loc.date || null,
         })
-        .select()
-        .single()
-      await supabase.from('posts').update({ location_id: loc.id }).eq('id', editingPost.id)
+      }
     }
 
     const { error } = await supabase
@@ -306,11 +317,15 @@ export default function Post() {
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
 
-            <LocationSearch
-              selectedName={form.location?.name}
-              onSelect={loc => setForm(f => ({ ...f, location: loc }))}
-              onClear={() => setForm(f => ({ ...f, location: null }))}
-            />
+            <div>
+              <p className="text-xs font-medium text-gray-600 mb-1.5">Locations (shown as pins on your home map)</p>
+              <PostLocationsEditor
+                locations={form.locations}
+                onAdd={addLocation}
+                onRemove={removeLocation}
+                onUpdateDate={updateLocationDate}
+              />
+            </div>
 
             <div>
               <p className="text-xs font-medium text-gray-600 mb-1.5">Cover image</p>
@@ -338,25 +353,6 @@ export default function Post() {
                 </button>
               )}
             </div>
-
-            {form.location && (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5 text-xs text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded-lg w-fit">
-                  <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate max-w-[260px]">{form.location.name}</span>
-                </div>
-                <label className="flex items-center gap-1.5 text-xs text-gray-500 bg-gray-50 px-2.5 py-1.5 rounded-lg w-fit">
-                  <Calendar className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">Visited on</span>
-                  <input
-                    type="date"
-                    value={form.visitDate}
-                    onChange={e => setForm(f => ({ ...f, visitDate: e.target.value }))}
-                    className="bg-transparent text-xs text-gray-700 focus:outline-none"
-                  />
-                </label>
-              </div>
-            )}
 
             <TagPicker
               tags={allTags}
@@ -418,12 +414,12 @@ export default function Post() {
                 <div className="min-w-0 flex-1 pr-2">
                   <h3 className="font-semibold text-gray-900 truncate">{post.title}</h3>
                   <div className="flex items-center gap-2 mt-0.5">
-                    {post.locations?.name && (
-                      <span className="flex items-center gap-1 text-xs text-gray-500">
-                        <MapPin className="w-3 h-3" /> {post.locations.name}
+                    {post.locations?.length > 0 && (
+                      <span className="flex items-center gap-1 text-xs text-gray-500 truncate">
+                        <MapPin className="w-3 h-3 shrink-0" /> {post.locations.map(l => l.name).join(', ')}
                       </span>
                     )}
-                    <span className="text-xs text-gray-400">{formatDate(tripDate(post))}</span>
+                    <span className="text-xs text-gray-400 shrink-0">{formatDate(tripDate(post))}</span>
                   </div>
                   {post.tags?.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-1.5">

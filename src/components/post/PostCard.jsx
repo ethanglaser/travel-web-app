@@ -25,10 +25,10 @@ export default function PostCard({ post, isExpanded, isLinked, onToggle, formatD
           <p className="font-semibold text-white text-lg truncate">{post.title}</p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1.5">
             <span className="text-xs text-slate-500">{formatDate(tripDate(post))}</span>
-            {post.locations?.name && (
+            {post.locations?.length > 0 && (
               <span className="flex items-center gap-1 text-xs text-slate-400">
                 <MapPin className="w-3 h-3" />
-                {post.locations.name}
+                {post.locations.map(l => l.name).join(', ')}
               </span>
             )}
           </div>

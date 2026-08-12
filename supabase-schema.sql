@@ -327,3 +327,18 @@ select null, name from (values
   ('Mountains'), ('Food & Drink'), ('Culture'), ('Solo Travel'), ('Island')
 ) as preset(name)
 on conflict (name) where user_id is null do nothing;
+
+-- ============================
+-- Multiple locations per post
+-- ============================
+-- A post can now pin several locations (each shows up as its own pin on the
+-- Home map), instead of just one. Locations link directly to their post via
+-- post_id; the old single posts.location_id column is retired.
+
+alter table public.locations add column if not exists post_id uuid references public.posts(id) on delete cascade;
+
+update public.locations set post_id = posts.id
+from public.posts
+where posts.location_id = locations.id and locations.post_id is null;
+
+alter table public.posts drop column if exists location_id;

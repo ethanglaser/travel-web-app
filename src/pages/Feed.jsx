@@ -134,9 +134,9 @@ export default function Feed() {
                 </div>
                 <div className="px-4 py-3">
                   <h3 className="font-semibold text-gray-900">{post.title}</h3>
-                  {post.locations?.name && (
+                  {post.locations?.length > 0 && (
                     <span className="flex items-center gap-1 text-xs text-gray-500 mt-1">
-                      <MapPin className="w-3 h-3" /> {post.locations.name}
+                      <MapPin className="w-3 h-3" /> {post.locations.map(l => l.name).join(', ')}
                     </span>
                   )}
                 </div>

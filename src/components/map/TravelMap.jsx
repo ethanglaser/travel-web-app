@@ -101,21 +101,9 @@ export default function TravelMap({ pins = [], filter = 'all' }) {
             <div className="px-3.5 py-3">
               {/* Location name + close */}
               <div className="flex items-start justify-between gap-2">
-                {selectedPin.postId ? (
-                  <button
-                    onClick={() => navigate('/blog', { state: { expandPostId: selectedPin.postId } })}
-                    className="font-semibold text-gray-900 text-sm leading-snug flex-1 text-left hover:text-indigo-600 transition-colors group/link"
-                  >
-                    <span className="underline decoration-transparent group-hover/link:decoration-indigo-300 underline-offset-2">
-                      {selectedPin.name}
-                    </span>
-                    <ArrowRight className="w-3 h-3 inline-block ml-1 -translate-x-0.5 opacity-0 group-hover/link:opacity-100 group-hover/link:translate-x-0 transition-all" />
-                  </button>
-                ) : (
-                  <p className="font-semibold text-gray-900 text-sm leading-snug flex-1">
-                    {selectedPin.name}
-                  </p>
-                )}
+                <p className="font-semibold text-gray-900 text-sm leading-snug flex-1">
+                  {selectedPin.name}
+                </p>
                 <button
                   onClick={() => setSelectedPin(null)}
                   className="text-gray-300 hover:text-gray-500 mt-0.5 shrink-0"
@@ -137,6 +125,27 @@ export default function TravelMap({ pins = [], filter = 'all' }) {
                   </span>
                 )}
               </div>
+
+              {/* Every post that pinned this spot */}
+              {selectedPin.visits?.length > 0 && (
+                <div className="flex flex-col mt-2.5 pt-2.5 border-t border-gray-100">
+                  {selectedPin.visits.map(visit => (
+                    <button
+                      key={visit.postId}
+                      onClick={() => navigate('/blog', { state: { expandPostId: visit.postId } })}
+                      className="flex items-center justify-between gap-2 py-0.5 text-left text-gray-600 hover:text-indigo-600 transition-colors group/link"
+                    >
+                      <span className="text-xs truncate underline decoration-transparent group-hover/link:decoration-indigo-300 underline-offset-2">
+                        {visit.title}
+                      </span>
+                      <span className="flex items-center gap-1 text-[11px] text-gray-400 shrink-0">
+                        {formatMonthYear(visit.date)}
+                        <ArrowRight className="w-3 h-3 -translate-x-0.5 opacity-0 group-hover/link:opacity-100 group-hover/link:translate-x-0 transition-all" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </Popup>
         )

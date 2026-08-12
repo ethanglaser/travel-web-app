@@ -24,23 +24,42 @@ export default function Home() {
   async function fetchPins() {
     const { data, error } = await supabase
       .from('locations')
-      .select('*, trips(status, user_id), posts(id)')
+      .select('*, trips(status, user_id), posts(id, title)')
       .eq('trips.user_id', user.id)
 
-    if (!error && data) {
-      setPins(
-        data.map(loc => ({
+    if (!error && data) setPins(groupPinsByPlace(data))
+    setLoading(false)
+  }
+
+  // Merge locations at (roughly) the same spot into a single map pin, so a place visited across
+  // several posts still shows as one marker whose popup links to every post that visited it.
+  function groupPinsByPlace(rows) {
+    const groups = new Map()
+    for (const loc of rows) {
+      const status = loc.trips?.status ?? 'visited'
+      const key = `${status}:${loc.latitude.toFixed(4)},${loc.longitude.toFixed(4)}`
+      const visit = loc.posts ? { postId: loc.posts.id, title: loc.posts.title, date: loc.date } : null
+
+      const existing = groups.get(key)
+      if (!existing) {
+        groups.set(key, {
           id: loc.id,
           name: loc.name,
           longitude: loc.longitude,
           latitude: loc.latitude,
-          status: loc.trips?.status ?? 'visited',
+          status,
           date: loc.date,
-          postId: loc.posts?.[0]?.id ?? null,
-        }))
-      )
+          visits: visit ? [visit] : [],
+        })
+      } else {
+        if (visit) existing.visits.push(visit)
+        if (loc.date && (!existing.date || loc.date > existing.date)) existing.date = loc.date
+      }
     }
-    setLoading(false)
+    return [...groups.values()].map(pin => ({
+      ...pin,
+      visits: pin.visits.sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+    }))
   }
 
   return (
