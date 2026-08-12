@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronUp, MapPin, Compass } from 'lucide-react'
+import { ChevronDown, ChevronUp, MapPin, MapPinned, Compass } from 'lucide-react'
 import PostContent from '../editor/PostContent'
+import HighlightsMap from '../map/HighlightsMap'
 
 export default function PostCard({ post, isExpanded, isLinked, onToggle, formatDate, tripDate }) {
   return (
@@ -48,15 +49,25 @@ export default function PostCard({ post, isExpanded, isLinked, onToggle, formatD
       </button>
 
       {isExpanded && (
-        <PostContent
-          content={post.content}
-          className="px-5 pb-6 pt-1 border-t border-slate-800 prose prose-sm prose-invert max-w-none
-            [&_img]:rounded-lg [&_img]:max-w-full
-            [&_a]:text-indigo-400 [&_a]:underline
-            [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-500/40 [&_blockquote]:pl-3 [&_blockquote]:text-slate-400
-          "
-          emptyClassName="px-5 pb-6 pt-1 border-t border-slate-800 text-slate-500 italic"
-        />
+        <div className="border-t border-slate-800">
+          <PostContent
+            content={post.content}
+            className="px-5 pb-6 pt-1 prose prose-sm prose-invert max-w-none
+              [&_img]:rounded-lg [&_img]:max-w-full
+              [&_a]:text-indigo-400 [&_a]:underline
+              [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-500/40 [&_blockquote]:pl-3 [&_blockquote]:text-slate-400
+            "
+            emptyClassName="px-5 pb-6 pt-1 text-slate-500 italic"
+          />
+          {post.highlights?.length > 0 && (
+            <div className="px-5 pb-6 pt-1">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-slate-400 mb-2">
+                <MapPinned className="w-3.5 h-3.5" /> Highlights map
+              </p>
+              <HighlightsMap highlights={post.highlights} />
+            </div>
+          )}
+        </div>
       )}
     </div>
   )

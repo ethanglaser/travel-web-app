@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 import Slideshow from './Slideshow'
+import HighlightsMap from '../map/HighlightsMap'
 
 function renderInline(node) {
   let el = node.text ?? ''
@@ -48,6 +49,12 @@ function renderNode(node, key) {
       return <img key={key} src={node.attrs?.src} alt={node.attrs?.alt || ''} />
     case 'slideshow':
       return <Slideshow key={key} images={node.attrs?.images || []} />
+    case 'miniMap':
+      return (
+        <div key={key} className="not-prose my-3 mx-auto" style={{ width: node.attrs?.width || '100%' }}>
+          <HighlightsMap highlights={node.attrs?.pins || []} />
+        </div>
+      )
     default:
       return <Fragment key={key}>{kids}</Fragment>
   }

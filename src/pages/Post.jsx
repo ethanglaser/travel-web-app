@@ -3,12 +3,16 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import RichEditor from '../components/editor/RichEditor'
 import PostContent from '../components/editor/PostContent'
-import HighlightsEditor from '../components/map/HighlightsEditor'
+import HighlightsMap from '../components/map/HighlightsMap'
 import PostLocationsEditor from '../components/post/PostLocationsEditor'
 import TagPicker from '../components/post/TagPicker'
 import { PlusCircle, MapPin, MapPinned, ChevronDown, ChevronUp, Trash2, Pencil, ImagePlus, X } from 'lucide-react'
 
 const EMPTY_FORM = { title: '', locations: [], content: null, thumbnailUrl: null, tagIds: [] }
+
+function hasMiniMap(content) {
+  return !!content?.content?.some(node => node.type === 'miniMap')
+}
 
 export default function Post() {
   const { user } = useAuth()
@@ -20,7 +24,7 @@ export default function Post() {
   const [expandedId, setExpandedId] = useState(null)
   const [uploadingThumb, setUploadingThumb] = useState(false)
   const [allTags, setAllTags] = useState([])
-  const editingPostLive = editingPost ? posts.find(p => p.id === editingPost.id) ?? editingPost : null
+  const [migratingHighlightIds, setMigratingHighlightIds] = useState([])
 
   useEffect(() => {
     if (user) { fetchPosts(); fetchTags() }
@@ -80,58 +84,6 @@ export default function Post() {
     return dates[0] || post.created_at
   }
 
-  function updatePostState(postId, fn) {
-    setPosts(prev => prev.map(p => (p.id === postId ? fn(p) : p)))
-  }
-
-  async function addHighlight(post, loc) {
-    const order_index = post.highlights.length
-    const { data, error } = await supabase
-      .from('highlights')
-      .insert({ post_id: post.id, name: loc.name, latitude: loc.latitude, longitude: loc.longitude, order_index })
-      .select()
-      .single()
-    if (error) { alert(error.message); return }
-    updatePostState(post.id, p => ({ ...p, highlights: [...p.highlights, data] }))
-  }
-
-  async function addDivider(post) {
-    const order_index = post.highlights.length
-    const { data, error } = await supabase
-      .from('highlights')
-      .insert({ post_id: post.id, name: 'Divider', kind: 'divider', order_index })
-      .select()
-      .single()
-    if (error) { alert(error.message); return }
-    updatePostState(post.id, p => ({ ...p, highlights: [...p.highlights, data] }))
-  }
-
-  async function reorderHighlight(post, draggedId, targetId) {
-    if (!draggedId || draggedId === targetId) return
-    const highlights = [...post.highlights]
-    const fromIdx = highlights.findIndex(h => h.id === draggedId)
-    const toIdx = highlights.findIndex(h => h.id === targetId)
-    if (fromIdx === -1 || toIdx === -1) return
-
-    const [moved] = highlights.splice(fromIdx, 1)
-    highlights.splice(toIdx, 0, moved)
-    const reindexed = highlights.map((h, i) => ({ ...h, order_index: i }))
-
-    updatePostState(post.id, p => ({ ...p, highlights: reindexed }))
-    await Promise.all(reindexed.map(h => supabase.from('highlights').update({ order_index: h.order_index }).eq('id', h.id)))
-  }
-
-  async function updateHighlight(post, highlightId, fields) {
-    updatePostState(post.id, p => ({ ...p, highlights: p.highlights.map(h => (h.id === highlightId ? { ...h, ...fields } : h)) }))
-    const { error } = await supabase.from('highlights').update(fields).eq('id', highlightId)
-    if (error) alert(error.message)
-  }
-
-  async function removeHighlight(post, highlightId) {
-    await supabase.from('highlights').delete().eq('id', highlightId)
-    updatePostState(post.id, p => ({ ...p, highlights: p.highlights.filter(h => h.id !== highlightId) }))
-  }
-
   function handleThumbnailUpload() {
     const input = document.createElement('input')
     input.type = 'file'
@@ -179,15 +131,30 @@ export default function Post() {
   function openNewForm() {
     setEditingPost(null)
     setForm(EMPTY_FORM)
+    setMigratingHighlightIds([])
     setShowForm(true)
   }
 
   function openEditForm(post) {
     setEditingPost(post)
+
+    let content = post.content
+    const legacyHighlights = post.highlights ?? []
+    if (legacyHighlights.length > 0 && !hasMiniMap(content)) {
+      const pins = legacyHighlights.map(h => ({ id: h.id, name: h.name, latitude: h.latitude, longitude: h.longitude, kind: h.kind }))
+      const miniMapNode = { type: 'miniMap', attrs: { pins, width: '100%' } }
+      content = content?.content
+        ? { ...content, content: [miniMapNode, ...content.content] }
+        : { type: 'doc', content: [miniMapNode, { type: 'paragraph' }] }
+      setMigratingHighlightIds(legacyHighlights.map(h => h.id))
+    } else {
+      setMigratingHighlightIds([])
+    }
+
     setForm({
       title: post.title,
       locations: (post.locations ?? []).map(l => ({ clientId: l.id, id: l.id, name: l.name, latitude: l.latitude, longitude: l.longitude, date: l.date ?? '' })),
-      content: post.content,
+      content,
       thumbnailUrl: post.thumbnail_url ?? null,
       tagIds: (post.tags ?? []).map(t => t.id),
     })
@@ -198,6 +165,7 @@ export default function Post() {
     setShowForm(false)
     setEditingPost(null)
     setForm(EMPTY_FORM)
+    setMigratingHighlightIds([])
   }
 
   async function handleSubmit(e) {
@@ -276,6 +244,11 @@ export default function Post() {
       .eq('id', editingPost.id)
 
     if (error) { alert(error.message); return }
+
+    if (migratingHighlightIds.length > 0) {
+      await supabase.from('highlights').delete().in('id', migratingHighlightIds)
+    }
+
     await syncPostTags(editingPost.id)
     closeForm(); fetchPosts()
   }
@@ -368,22 +341,6 @@ export default function Post() {
               placeholder="Write about your trip…"
             />
 
-            {editingPostLive && (
-              <div>
-                <p className="flex items-center gap-1.5 text-xs font-medium text-gray-600 mb-2">
-                  <MapPinned className="w-3.5 h-3.5" /> Highlights map
-                </p>
-                <HighlightsEditor
-                  highlights={editingPostLive.highlights ?? []}
-                  onAdd={loc => addHighlight(editingPostLive, loc)}
-                  onAddDivider={() => addDivider(editingPostLive)}
-                  onReorder={(draggedId, targetId) => reorderHighlight(editingPostLive, draggedId, targetId)}
-                  onUpdate={(id, fields) => updateHighlight(editingPostLive, id, fields)}
-                  onRemove={id => removeHighlight(editingPostLive, id)}
-                />
-              </div>
-            )}
-
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={closeForm} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900">
                 Cancel
@@ -456,19 +413,14 @@ export default function Post() {
                     className="px-4 pt-3 prose prose-sm max-w-none [&_img]:rounded-lg [&_img]:max-w-full [&_a]:text-indigo-600 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-200 [&_blockquote]:pl-3 [&_blockquote]:text-gray-600"
                     emptyClassName="px-4 pt-3 text-gray-400 italic"
                   />
-                  <div className="px-4 pb-4 pt-3">
-                    <p className="flex items-center gap-1.5 text-xs font-medium text-gray-600 mb-2">
-                      <MapPinned className="w-3.5 h-3.5" /> Highlights map
-                    </p>
-                    <HighlightsEditor
-                      highlights={post.highlights ?? []}
-                      onAdd={loc => addHighlight(post, loc)}
-                      onAddDivider={() => addDivider(post)}
-                      onReorder={(draggedId, targetId) => reorderHighlight(post, draggedId, targetId)}
-                      onUpdate={(id, fields) => updateHighlight(post, id, fields)}
-                      onRemove={id => removeHighlight(post, id)}
-                    />
-                  </div>
+                  {post.highlights?.length > 0 && (
+                    <div className="px-4 pb-4 pt-3">
+                      <p className="flex items-center gap-1.5 text-xs font-medium text-gray-600 mb-2">
+                        <MapPinned className="w-3.5 h-3.5" /> Legacy highlights map — edit this post to convert it into an inline mini-map
+                      </p>
+                      <HighlightsMap highlights={post.highlights} />
+                    </div>
+                  )}
                 </div>
               )}
             </div>

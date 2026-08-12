@@ -33,7 +33,7 @@ export default function Blog() {
   async function fetchPosts() {
     const { data } = await supabase
       .from('posts')
-      .select('*, locations(name, date), post_tags(tags(id, name))')
+      .select('*, locations(name, date), highlights(*), post_tags(tags(id, name))')
       .eq('user_id', user.id)
     if (data) {
       const withTags = data.map(p => ({ ...p, tags: (p.post_tags ?? []).map(pt => pt.tags) }))

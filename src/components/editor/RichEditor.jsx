@@ -4,11 +4,12 @@ import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import {
   Bold, Italic, List, ListOrdered, Link as LinkIcon,
-  Image as ImageIcon, Heading2, Quote, Minus,
+  Image as ImageIcon, Heading2, Quote, Minus, MapPinned,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import SlideshowExtension from './SlideshowExtension'
+import MiniMapExtension from './MiniMapExtension'
 
 function ToolbarButton({ onClick, active, title, children }) {
   return (
@@ -33,6 +34,7 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
       StarterKit.configure({ link: { openOnClick: false } }),
       Image.configure({ inline: false }),
       SlideshowExtension,
+      MiniMapExtension,
       Placeholder.configure({ placeholder }),
     ],
     content: content ?? null,
@@ -141,6 +143,9 @@ export default function RichEditor({ content, onChange, placeholder = 'Start wri
         <div className="w-px h-6 bg-gray-200 mx-1 self-center" />
         <ToolbarButton onClick={handleLink} active={editor.isActive('link')} title="Link">
           <LinkIcon className="w-4 h-4" />
+        </ToolbarButton>
+        <ToolbarButton onClick={() => editor.chain().focus().insertMiniMap().run()} title="Insert mini map">
+          <MapPinned className="w-4 h-4" />
         </ToolbarButton>
         <div className="relative group">
           <ToolbarButton title="Insert image">
