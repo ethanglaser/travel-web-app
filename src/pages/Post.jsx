@@ -8,7 +8,7 @@ import PostLocationsEditor from '../components/post/PostLocationsEditor'
 import TagPicker from '../components/post/TagPicker'
 import { PlusCircle, MapPin, MapPinned, ChevronDown, ChevronUp, Trash2, Pencil, ImagePlus, X } from 'lucide-react'
 
-const EMPTY_FORM = { title: '', locations: [], content: null, thumbnailUrl: null, tagIds: [] }
+const EMPTY_FORM = { title: '', locations: [], content: null, thumbnailUrl: null, tagIds: [], pinned: false }
 
 function hasMiniMap(content) {
   return !!content?.content?.some(node => node.type === 'miniMap')
@@ -157,6 +157,7 @@ export default function Post() {
       content,
       thumbnailUrl: post.thumbnail_url ?? null,
       tagIds: (post.tags ?? []).map(t => t.id),
+      pinned: post.pinned ?? false,
     })
     setShowForm(true)
   }
@@ -192,6 +193,7 @@ export default function Post() {
       content: form.content,
       thumbnail_url: form.thumbnailUrl,
       status,
+      pinned: form.pinned,
     }).select().single()
 
     if (error) { alert(error.message); return }
@@ -241,7 +243,7 @@ export default function Post() {
 
     const { error } = await supabase
       .from('posts')
-      .update({ title: form.title, content: form.content, thumbnail_url: form.thumbnailUrl, status })
+      .update({ title: form.title, content: form.content, thumbnail_url: form.thumbnailUrl, status, pinned: form.pinned })
       .eq('id', editingPost.id)
 
     if (error) { alert(error.message); return }
@@ -290,6 +292,21 @@ export default function Post() {
               placeholder="Trip title (e.g. Tokyo Weekend)"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
+
+            <label className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.pinned}
+                onChange={e => setForm(f => ({ ...f, pinned: e.target.checked }))}
+                className="mt-0.5"
+              />
+              <span>
+                Pin to top of blog
+                <span className="block text-xs text-gray-400">
+                  Shown in a Featured section outside the dated timeline — for things like a trip overview that aren't tied to one date.
+                </span>
+              </span>
+            </label>
 
             <div>
               <p className="text-xs font-medium text-gray-600 mb-1.5">Locations (shown as pins on your home map)</p>
@@ -383,6 +400,11 @@ export default function Post() {
                     {post.status === 'draft' && (
                       <span className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
                         Draft
+                      </span>
+                    )}
+                    {post.pinned && (
+                      <span className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+                        Pinned
                       </span>
                     )}
                   </div>

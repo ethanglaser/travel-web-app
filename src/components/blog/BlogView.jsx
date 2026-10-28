@@ -130,8 +130,13 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
     return new Date(iso).getFullYear()
   }
 
+  // Pinned posts (e.g. a trip overview) sit in a Featured section outside the
+  // dated timeline/tags views — everything below groups only the rest.
+  const pinnedPosts = useMemo(() => posts.filter(post => post.pinned), [posts])
+  const timelinePosts = useMemo(() => posts.filter(post => !post.pinned), [posts])
+
   // Group posts by year for year separators
-  const grouped = posts.reduce((acc, post) => {
+  const grouped = timelinePosts.reduce((acc, post) => {
     const year = formatYear(tripDate(post))
     if (!acc[year]) acc[year] = []
     acc[year].push(post)
@@ -146,16 +151,16 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
 
   const allTags = useMemo(() => {
     const byId = new Map()
-    posts.forEach(post => (post.tags ?? []).forEach(tag => byId.set(tag.id, tag)))
+    timelinePosts.forEach(post => (post.tags ?? []).forEach(tag => byId.set(tag.id, tag)))
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
-  }, [posts])
+  }, [timelinePosts])
 
   const taggedPosts = useMemo(() => {
     if (!selectedTagId) return []
-    return posts
+    return timelinePosts
       .filter(post => post.tags?.some(tag => tag.id === selectedTagId))
       .sort((a, b) => a.title.localeCompare(b.title))
-  }, [posts, selectedTagId])
+  }, [timelinePosts, selectedTagId])
 
   if (!isOwnerView && !profileLoading && !profile) {
     return (
@@ -186,7 +191,7 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
           <h1 className="font-bold text-white text-lg leading-tight">
             {profile?.username ? `@${profile.username}'s Blog` : 'My Travel Blog'}
           </h1>
-          <p className="text-xs text-slate-500">{posts.length} {posts.length === 1 ? 'trip' : 'trips'}</p>
+          <p className="text-xs text-slate-500">{timelinePosts.length} {timelinePosts.length === 1 ? 'trip' : 'trips'}</p>
         </div>
         {!isOwnerView && session === null && (
           <button
@@ -259,11 +264,29 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
         </div>
       ) : (
         <div className="max-w-5xl mx-auto px-4 py-10">
+          {!loading && pinnedPosts.length > 0 && (
+            <div className="mb-12">
+              <p className="text-xs font-semibold tracking-wide text-indigo-400 uppercase mb-3">Featured</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {pinnedPosts.map(post => (
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    isExpanded={expandedId === post.id}
+                    isLinked={routerLocation.state?.expandPostId === post.id}
+                    onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
+                    formatDate={formatDate}
+                    tripDate={tripDate}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
           {loading ? (
             <div className="text-center py-16 text-slate-500">Loading…</div>
-          ) : posts.length === 0 ? (
+          ) : timelinePosts.length === 0 ? (
             <div className="text-center py-16 text-slate-500">
-              <p className="text-lg mb-2">No posts yet</p>
+              <p className="text-lg mb-2">{pinnedPosts.length > 0 ? 'No dated trips yet' : 'No posts yet'}</p>
               {isOwnerView && <p className="text-sm">Head to the Post tab to write your first story.</p>}
             </div>
           ) : viewMode === 'tags' ? (

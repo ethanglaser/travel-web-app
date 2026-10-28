@@ -426,3 +426,14 @@ alter table public.post_subscribers enable row level security;
 -- "Users can update own profile" policy.
 
 alter table public.profiles add column if not exists notify_on_follow_posts boolean not null default true;
+
+-- ============================
+-- Pinned posts (non-chronological "pages")
+-- ============================
+-- A pinned post is shown in a "Featured" section at the top of a blog,
+-- outside the year-grouped timeline/tags views — for things like a trip
+-- overview that don't represent a single dated trip. Still an ordinary
+-- post otherwise (same editor, locations, tags); just excluded from
+-- chronological grouping on the frontend.
+
+alter table public.posts add column if not exists pinned boolean not null default false;
