@@ -9,13 +9,15 @@ import Plan from './pages/Plan'
 import Feed from './pages/Feed'
 import Profile from './pages/Profile'
 import Blog from './pages/Blog'
+import PublicBlog from './pages/PublicBlog'
+import ConfirmSubscription from './pages/ConfirmSubscription'
+import Unsubscribe from './pages/Unsubscribe'
 
-function AppRoutes() {
-  const { session } = useAuth()
+// When logged out, '/' shows this account's own public blog instead of a
+// login wall — set once a username is chosen on the Profile page.
+const OWNER_USERNAME = import.meta.env.VITE_OWNER_USERNAME
 
-  if (session === undefined) return <GlobeLoader />
-  if (!session) return <LoginPage />
-
+function AuthenticatedApp() {
   return (
     <div className="h-full flex flex-col bg-gray-50">
       <Routes>
@@ -29,6 +31,33 @@ function AppRoutes() {
       </Routes>
       <NavBar />
     </div>
+  )
+}
+
+function AppRoutes() {
+  const { session } = useAuth()
+
+  if (session === undefined) return <GlobeLoader />
+
+  return (
+    <Routes>
+      <Route path="/u/:username" element={<PublicBlog />} />
+      <Route path="/confirm" element={<ConfirmSubscription />} />
+      <Route path="/unsubscribe" element={<Unsubscribe />} />
+      <Route path="/login" element={session ? <Navigate to="/" replace /> : <LoginPage />} />
+      <Route
+        path="/*"
+        element={
+          session ? (
+            <AuthenticatedApp />
+          ) : OWNER_USERNAME ? (
+            <Navigate to={`/u/${OWNER_USERNAME}`} replace />
+          ) : (
+            <LoginPage />
+          )
+        }
+      />
+    </Routes>
   )
 }
 

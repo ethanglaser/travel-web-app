@@ -29,3 +29,5 @@ supabase/.temp
 
 # VS Code Counter extension output
 .VSCodeCounter
+.vercel
+.env*

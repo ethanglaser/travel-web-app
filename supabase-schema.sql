@@ -372,3 +372,45 @@ create table if not exists public.ai_usage (
 alter table public.ai_usage enable row level security;
 
 create policy "Users view own ai usage" on public.ai_usage for select using (auth.uid() = user_id);
+
+-- ============================
+-- Public blog access (anon RLS fix)
+-- ============================
+-- Posts and highlights were previously selectable by anyone regardless of
+-- status — drafts were only hidden by client-side filtering. Now that
+-- unauthenticated visitors can hit the API directly via /u/:username, that
+-- has to be enforced at the RLS layer: anon/public sees only published
+-- posts, the owner still sees their own drafts too.
+
+drop policy if exists "Posts are viewable by everyone" on public.posts;
+create policy "Published posts are viewable by everyone" on public.posts for select using (status = 'published');
+create policy "Users can view own posts" on public.posts for select using (auth.uid() = user_id);
+
+drop policy if exists "Highlights are viewable via public posts" on public.highlights;
+create policy "Highlights are viewable via published or own posts" on public.highlights for select using (
+  post_id in (select id from public.posts where status = 'published' or user_id = auth.uid())
+);
+
+-- ============================
+-- Email-only post subscribers
+-- ============================
+-- Lets a visitor with no app account subscribe by email to one blogger's new
+-- posts — separate from `follows`, whose follower_id/following_id are both
+-- non-nullable auth.users FKs and so can't represent an account-less
+-- subscriber. RLS is enabled with no policies at all: every read/write goes
+-- through the service-role key inside the subscribe / manage-subscription /
+-- notify-subscribers edge functions, so there's no anon read or write
+-- surface (and no email-enumeration risk) on this table.
+
+create table if not exists public.post_subscribers (
+  id uuid primary key default gen_random_uuid(),
+  blogger_id uuid references auth.users(id) on delete cascade not null,
+  email text not null,
+  confirmed boolean not null default false,
+  confirm_token uuid not null default gen_random_uuid(),
+  unsubscribe_token uuid not null default gen_random_uuid(),
+  created_at timestamptz default now(),
+  unique (blogger_id, email)
+);
+
+alter table public.post_subscribers enable row level security;
