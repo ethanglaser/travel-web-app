@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Heart, MapPin, UserPlus, Search } from 'lucide-react'
 
 export default function Feed() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
@@ -95,12 +97,15 @@ export default function Feed() {
           <div className="bg-white rounded-xl border border-gray-200 mb-4 divide-y divide-gray-100">
             {searchResults.map(u => (
               <div key={u.id} className="flex items-center justify-between px-4 py-3">
-                <div className="flex items-center gap-3">
+                <button
+                  onClick={() => navigate(`/u/${u.username}`)}
+                  className="flex items-center gap-3 text-left"
+                >
                   <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-semibold text-sm">
                     {u.username?.[0]?.toUpperCase() ?? '?'}
                   </div>
-                  <span className="text-sm font-medium text-gray-900">@{u.username}</span>
-                </div>
+                  <span className="text-sm font-medium text-gray-900 hover:text-indigo-600">@{u.username}</span>
+                </button>
                 <button
                   onClick={() => followUser(u.id)}
                   className="flex items-center gap-1 text-xs bg-indigo-50 text-indigo-600 px-2 py-1 rounded-lg hover:bg-indigo-100"
@@ -124,7 +129,10 @@ export default function Feed() {
           <div className="space-y-4">
             {posts.map(post => (
               <div key={post.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-                <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100">
+                <button
+                  onClick={() => navigate(`/u/${post.profiles?.username}`)}
+                  className="flex items-center gap-3 px-4 py-3 border-b border-gray-100 text-left w-full hover:bg-gray-50"
+                >
                   <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-semibold text-sm">
                     {post.profiles?.username?.[0]?.toUpperCase() ?? '?'}
                   </div>
@@ -132,7 +140,7 @@ export default function Feed() {
                     <p className="text-sm font-medium text-gray-900">@{post.profiles?.username}</p>
                     <p className="text-xs text-gray-400">{formatDate(post.created_at)}</p>
                   </div>
-                </div>
+                </button>
                 <div className="px-4 py-3">
                   <h3 className="font-semibold text-gray-900">{post.title}</h3>
                   {post.locations?.length > 0 && (

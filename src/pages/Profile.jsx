@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { MapPin, BookOpen, PenLine, LogOut, Edit3, Check, ScrollText } from 'lucide-react'
+import { MapPin, BookOpen, PenLine, LogOut, Edit3, Check, ScrollText, Mail } from 'lucide-react'
 
 export default function Profile() {
   const { user, profile, setProfile } = useAuth()
@@ -29,7 +29,7 @@ export default function Profile() {
     const [postsRes, plansRes, locsRes] = await Promise.all([
       supabase.from('posts').select('id', { count: 'exact' }).eq('user_id', user.id),
       supabase.from('plans').select('id', { count: 'exact' }).eq('user_id', user.id),
-      supabase.from('locations').select('id', { count: 'exact' }),
+      supabase.from('locations').select('id, trips!inner(user_id)', { count: 'exact', head: true }).eq('trips.user_id', user.id),
     ])
     setStats({
       posts: postsRes.count ?? 0,
@@ -60,6 +60,16 @@ export default function Profile() {
     if (!error && data) setProfile(data)
     setSaving(false)
     setEditingBio(false)
+  }
+
+  async function toggleNotify() {
+    const next = !profile?.notify_on_follow_posts
+    const { data, error } = await supabase
+      .from('profiles')
+      .upsert({ id: user.id, notify_on_follow_posts: next, updated_at: new Date().toISOString() })
+      .select()
+      .single()
+    if (!error && data) setProfile(data)
   }
 
   async function signOut() {
@@ -138,6 +148,30 @@ export default function Profile() {
               <p className="text-xs text-gray-500">{label}</p>
             </div>
           ))}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 bg-white rounded-xl border border-gray-200 px-4 py-3 mb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Mail className="w-4 h-4 text-indigo-500 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-gray-900">Email me new posts</p>
+              <p className="text-xs text-gray-500">When someone you follow publishes</p>
+            </div>
+          </div>
+          <button
+            onClick={toggleNotify}
+            role="switch"
+            aria-checked={!!profile?.notify_on_follow_posts}
+            className={`shrink-0 w-10 h-6 rounded-full transition-colors relative ${
+              profile?.notify_on_follow_posts ? 'bg-indigo-600' : 'bg-gray-200'
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${
+                profile?.notify_on_follow_posts ? 'translate-x-4' : 'translate-x-0'
+              }`}
+            />
+          </button>
         </div>
 
         <button

@@ -30,7 +30,7 @@ function formatMonthYear(dateStr) {
   return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
 }
 
-export default function TravelMap({ pins = [], filter = 'all' }) {
+export default function TravelMap({ pins = [], filter = 'all', blogPath = '/blog' }) {
   const navigate = useNavigate()
   const [viewState, setViewState] = useState({ longitude: 10, latitude: 20, zoom: 1.5 })
   const [selectedPin, setSelectedPin] = useState(null)
@@ -132,7 +132,7 @@ export default function TravelMap({ pins = [], filter = 'all' }) {
                   {selectedPin.visits.map(visit => (
                     <button
                       key={visit.postId}
-                      onClick={() => navigate('/blog', { state: { expandPostId: visit.postId } })}
+                      onClick={() => navigate(blogPath, { state: { expandPostId: visit.postId } })}
                       className="flex items-center justify-between gap-2 py-0.5 text-left text-gray-600 hover:text-indigo-600 transition-colors group/link"
                     >
                       <span className="text-xs truncate underline decoration-transparent group-hover/link:decoration-indigo-300 underline-offset-2">

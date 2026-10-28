@@ -414,3 +414,15 @@ create table if not exists public.post_subscribers (
 );
 
 alter table public.post_subscribers enable row level security;
+
+-- ============================
+-- Follow-notification preference
+-- ============================
+-- A logged-in user's own opt-in/out for "email me when someone I follow
+-- publishes a post", edited from the Profile page. Separate from
+-- post_subscribers (which is for email-only, account-less followers of one
+-- specific blogger) — this is a single per-account toggle covering every
+-- user they follow. Read/write already covered by the existing
+-- "Users can update own profile" policy.
+
+alter table public.profiles add column if not exists notify_on_follow_posts boolean not null default true;

@@ -5,6 +5,8 @@ import { useAuth } from '../../context/AuthContext'
 import { ArrowLeft, UserPlus, Check } from 'lucide-react'
 import PostCard from '../post/PostCard'
 import SubscribeForm from './SubscribeForm'
+import TravelMap from '../map/TravelMap'
+import { fetchUserPins } from '../../lib/pins'
 
 // Renders a user's published-post blog, either as the owner's own view
 // (isOwnerView, reached via /blog) or a public read-only view for any
@@ -21,8 +23,14 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
   const [viewMode, setViewMode] = useState('timeline')
   const [selectedTagId, setSelectedTagId] = useState(null)
   const [following, setFollowing] = useState(false)
+  const [pins, setPins] = useState([])
+  const [pinsLoading, setPinsLoading] = useState(true)
 
   const targetUserId = isOwnerView ? userId : profile?.id
+  // Upcoming/planned trips are only shown to the traveler themselves — a visitor
+  // or follower only ever sees past (visited) pins, so this map can't be used to
+  // tell when someone's going to be away from home.
+  const canSeePlanned = isOwnerView || (!!user && user.id === targetUserId)
 
   useEffect(() => {
     if (isOwnerView) { setProfile(myProfile); return }
@@ -41,6 +49,15 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
   useEffect(() => {
     if (targetUserId) fetchPosts()
   }, [targetUserId])
+
+  useEffect(() => {
+    if (!targetUserId) return
+    setPinsLoading(true)
+    fetchUserPins(targetUserId).then(data => {
+      setPins(canSeePlanned ? data : data.filter(p => p.status !== 'planned'))
+      setPinsLoading(false)
+    })
+  }, [targetUserId, canSeePlanned])
 
   // Deep-link from a map pin: auto-expand and scroll to the linked post
   useEffect(() => {
@@ -82,6 +99,16 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
     if (!user || !targetUserId) return
     const { error } = await supabase.from('follows').insert({ follower_id: user.id, following_id: targetUserId })
     if (!error) setFollowing(true)
+  }
+
+  async function unfollowUser() {
+    if (!user || !targetUserId) return
+    const { error } = await supabase
+      .from('follows')
+      .delete()
+      .eq('follower_id', user.id)
+      .eq('following_id', targetUserId)
+    if (!error) setFollowing(false)
   }
 
   // Trips are ordered and labeled by when they were visited, not when the post was written — the
@@ -171,9 +198,12 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
         )}
         {isNonOwnerViewer && (
           following ? (
-            <span className="shrink-0 flex items-center gap-1 text-xs text-slate-500 px-3 py-1.5">
+            <button
+              onClick={unfollowUser}
+              className="shrink-0 flex items-center gap-1 text-xs text-slate-400 hover:text-red-400 px-3 py-1.5 rounded-lg border border-slate-800 hover:border-red-500/30 transition-colors"
+            >
               <Check className="w-3.5 h-3.5" /> Following
-            </span>
+            </button>
           ) : (
             <button
               onClick={followUser}
@@ -200,6 +230,14 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
           >
             Tags
           </button>
+          <button
+            onClick={() => setViewMode('map')}
+            className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+              viewMode === 'map' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Map
+          </button>
         </div>
       </div>
 
@@ -209,97 +247,109 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
         </div>
       )}
 
-      <div className="max-w-5xl mx-auto px-4 py-10">
-        {loading ? (
-          <div className="text-center py-16 text-slate-500">Loading…</div>
-        ) : posts.length === 0 ? (
-          <div className="text-center py-16 text-slate-500">
-            <p className="text-lg mb-2">No posts yet</p>
-            {isOwnerView && <p className="text-sm">Head to the Post tab to write your first story.</p>}
-          </div>
-        ) : viewMode === 'tags' ? (
-          <div>
-            <div className="flex flex-wrap gap-2 mb-8">
-              {allTags.map(tag => (
-                <button
-                  key={tag.id}
-                  onClick={() => setSelectedTagId(tag.id === selectedTagId ? null : tag.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                    tag.id === selectedTagId
-                      ? 'bg-indigo-600 border-indigo-600 text-white'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-indigo-500/50 hover:text-slate-200'
-                  }`}
-                >
-                  {tag.name}
-                </button>
-              ))}
+      {viewMode === 'map' ? (
+        <div className="h-[70vh]">
+          {pinsLoading ? (
+            <div className="h-full flex items-center justify-center text-slate-500">Loading map…</div>
+          ) : pins.length === 0 ? (
+            <div className="h-full flex items-center justify-center text-slate-500">No places pinned yet</div>
+          ) : (
+            <TravelMap pins={pins} blogPath={isOwnerView ? '/blog' : `/u/${profile?.username}`} />
+          )}
+        </div>
+      ) : (
+        <div className="max-w-5xl mx-auto px-4 py-10">
+          {loading ? (
+            <div className="text-center py-16 text-slate-500">Loading…</div>
+          ) : posts.length === 0 ? (
+            <div className="text-center py-16 text-slate-500">
+              <p className="text-lg mb-2">No posts yet</p>
+              {isOwnerView && <p className="text-sm">Head to the Post tab to write your first story.</p>}
             </div>
-
-            {!selectedTagId ? (
-              <div className="text-center py-16 text-slate-500">Select a tag above to see trips.</div>
-            ) : taggedPosts.length === 0 ? (
-              <div className="text-center py-16 text-slate-500">No trips tagged with this yet.</div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {taggedPosts.map(post => (
-                  <PostCard
-                    key={post.id}
-                    post={post}
-                    isExpanded={expandedId === post.id}
-                    isLinked={routerLocation.state?.expandPostId === post.id}
-                    onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
-                    formatDate={formatDate}
-                    tripDate={tripDate}
-                  />
+          ) : viewMode === 'tags' ? (
+            <div>
+              <div className="flex flex-wrap gap-2 mb-8">
+                {allTags.map(tag => (
+                  <button
+                    key={tag.id}
+                    onClick={() => setSelectedTagId(tag.id === selectedTagId ? null : tag.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                      tag.id === selectedTagId
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-indigo-500/50 hover:text-slate-200'
+                    }`}
+                  >
+                    {tag.name}
+                  </button>
                 ))}
               </div>
-            )}
-          </div>
-        ) : (
-          <div className="relative">
-            {/* Vertical timeline line: centered on md+, left-aligned on mobile */}
-            <div className="absolute left-4 md:left-1/2 top-0 bottom-0 w-px bg-slate-800 md:-translate-x-1/2" />
 
-            <div className="space-y-12 md:space-y-20">
-              {years.map(year => (
-                <div key={year} className="space-y-12 md:space-y-20">
-                  {/* Year marker, centered on the timeline line */}
-                  <div className="relative flex justify-start md:justify-center">
-                    <span className="ml-9 md:ml-0 z-10 text-sm font-bold text-indigo-300 bg-indigo-500/10 border border-indigo-500/30 px-4 py-1 rounded-full">
-                      {year}
-                    </span>
-                  </div>
-
-                  {grouped[year].map(post => {
-                    const isLeft = cardIndex % 2 === 0
-                    cardIndex += 1
-                    const isLinked = routerLocation.state?.expandPostId === post.id
-                    const isExpanded = expandedId === post.id
-
-                    return (
-                      <div key={post.id} className="relative md:grid md:grid-cols-2 md:gap-x-12">
-                        {/* Timeline dot */}
-                        <div className="absolute left-4 md:left-1/2 top-6 w-3 h-3 rounded-full bg-indigo-400 ring-4 ring-slate-950 -translate-x-1/2 z-10" />
-
-                        <div className={`pl-9 md:pl-0 ${isLeft ? 'md:col-start-1' : 'md:col-start-2'}`}>
-                          <PostCard
-                            post={post}
-                            isExpanded={isExpanded}
-                            isLinked={isLinked}
-                            onToggle={() => setExpandedId(isExpanded ? null : post.id)}
-                            formatDate={formatDate}
-                            tripDate={tripDate}
-                          />
-                        </div>
-                      </div>
-                    )
-                  })}
+              {!selectedTagId ? (
+                <div className="text-center py-16 text-slate-500">Select a tag above to see trips.</div>
+              ) : taggedPosts.length === 0 ? (
+                <div className="text-center py-16 text-slate-500">No trips tagged with this yet.</div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {taggedPosts.map(post => (
+                    <PostCard
+                      key={post.id}
+                      post={post}
+                      isExpanded={expandedId === post.id}
+                      isLinked={routerLocation.state?.expandPostId === post.id}
+                      onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
+                      formatDate={formatDate}
+                      tripDate={tripDate}
+                    />
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
-          </div>
-        )}
-      </div>
+          ) : (
+            <div className="relative">
+              {/* Vertical timeline line: centered on md+, left-aligned on mobile */}
+              <div className="absolute left-4 md:left-1/2 top-0 bottom-0 w-px bg-slate-800 md:-translate-x-1/2" />
+
+              <div className="space-y-12 md:space-y-20">
+                {years.map(year => (
+                  <div key={year} className="space-y-12 md:space-y-20">
+                    {/* Year marker, centered on the timeline line */}
+                    <div className="relative flex justify-start md:justify-center">
+                      <span className="ml-9 md:ml-0 z-10 text-sm font-bold text-indigo-300 bg-indigo-500/10 border border-indigo-500/30 px-4 py-1 rounded-full">
+                        {year}
+                      </span>
+                    </div>
+
+                    {grouped[year].map(post => {
+                      const isLeft = cardIndex % 2 === 0
+                      cardIndex += 1
+                      const isLinked = routerLocation.state?.expandPostId === post.id
+                      const isExpanded = expandedId === post.id
+
+                      return (
+                        <div key={post.id} className="relative md:grid md:grid-cols-2 md:gap-x-12">
+                          {/* Timeline dot */}
+                          <div className="absolute left-4 md:left-1/2 top-6 w-3 h-3 rounded-full bg-indigo-400 ring-4 ring-slate-950 -translate-x-1/2 z-10" />
+
+                          <div className={`pl-9 md:pl-0 ${isLeft ? 'md:col-start-1' : 'md:col-start-2'}`}>
+                            <PostCard
+                              post={post}
+                              isExpanded={isExpanded}
+                              isLinked={isLinked}
+                              onToggle={() => setExpandedId(isExpanded ? null : post.id)}
+                              formatDate={formatDate}
+                              tripDate={tripDate}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

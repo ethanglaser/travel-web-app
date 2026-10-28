@@ -22,9 +22,14 @@ export default function Home() {
   }, [user])
 
   async function fetchPins() {
+    // trips!inner is required here, not just trips(...) — PostgREST only lets an
+    // embedded-resource filter restrict the parent rows with an inner join; with a
+    // plain left join the filter only blanks out the embed, so every user's
+    // locations would still come back (this was the bug behind "my friend's map
+    // showed my pins").
     const { data, error } = await supabase
       .from('locations')
-      .select('*, trips(status, user_id), posts(id, title)')
+      .select('*, trips!inner(status, user_id), posts(id, title)')
       .eq('trips.user_id', user.id)
 
     if (!error && data) setPins(groupPinsByPlace(data))
