@@ -3,6 +3,10 @@ import { Search, MapPin, X } from 'lucide-react'
 
 const GOOGLE_PLACES_KEY = import.meta.env.VITE_GOOGLE_PLACES_KEY
 
+// Each request is billed past the free monthly tier, so keep typing from firing many of them
+const DEBOUNCE_MS = 600
+const MIN_QUERY_LENGTH = 3
+
 export default function LocationSearch({ onSelect, onClear, selectedName }) {
   const [query, setQuery] = useState(selectedName ?? '')
   const [results, setResults] = useState([])
@@ -10,6 +14,7 @@ export default function LocationSearch({ onSelect, onClear, selectedName }) {
   const [loading, setLoading] = useState(false)
   const [prevSelectedName, setPrevSelectedName] = useState(selectedName)
   const timerRef = useRef(null)
+  const cacheRef = useRef(new Map())
   const containerRef = useRef(null)
 
   // Sync display when a selection is cleared externally (adjust state during render, not in an effect)
@@ -35,9 +40,13 @@ export default function LocationSearch({ onSelect, onClear, selectedName }) {
     onClear?.()
 
     clearTimeout(timerRef.current)
-    if (val.length < 2) { setResults([]); return }
+    if (val.trim().length < MIN_QUERY_LENGTH) { setResults([]); return }
 
     timerRef.current = setTimeout(async () => {
+      const cacheKey = val.trim().toLowerCase()
+      const cached = cacheRef.current.get(cacheKey)
+      if (cached) { setResults(cached); setOpen(true); return }
+
       setLoading(true)
       try {
         const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
@@ -50,13 +59,15 @@ export default function LocationSearch({ onSelect, onClear, selectedName }) {
           body: JSON.stringify({ textQuery: val, languageCode: 'en' }),
         })
         const data = await res.json()
-        setResults(data.places ?? [])
+        const places = data.places ?? []
+        if (res.ok) cacheRef.current.set(cacheKey, places)
+        setResults(places)
         setOpen(true)
       } catch (err) {
         console.error('Places search failed:', err)
       }
       setLoading(false)
-    }, 300)
+    }, DEBOUNCE_MS)
   }
 
   function handleSelect(place) {
