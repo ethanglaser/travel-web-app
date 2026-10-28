@@ -11,7 +11,7 @@ export default function Slideshow({ images, width, editable = false, onCaptionCh
   const next = () => setIndex(i => (i + 1) % images.length)
 
   return (
-    <div className="not-prose mx-auto my-3" style={{ width: width || '60%', minWidth: 160 }}>
+    <div className="not-prose mx-auto my-3" style={{ width: width || '100%', minWidth: 160 }}>
       <div className="relative rounded-lg overflow-hidden bg-gray-100 aspect-[4/3]">
         <img src={current.src} alt={current.alt || ''} className="w-full h-full object-cover" />
         {images.length > 1 && (

@@ -9,7 +9,7 @@ export default function SlideshowNodeView({ node, updateAttributes, deleteNode }
   const { user } = useAuth()
   const [uploading, setUploading] = useState(false)
   const images = node.attrs.images || []
-  const width = node.attrs.width || '60%'
+  const width = node.attrs.width || '100%'
   const slideRef = useRef(null)
 
   function startResize(e) {
