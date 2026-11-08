@@ -15,7 +15,7 @@ function hasMiniMap(content) {
 }
 
 export default function Post() {
-  const { user } = useAuth()
+  const { user, blogs, activeBlog, setActiveBlogId } = useAuth()
   const [posts, setPosts] = useState([])
   const [showForm, setShowForm] = useState(false)
   const [editingPost, setEditingPost] = useState(null)
@@ -27,14 +27,18 @@ export default function Post() {
   const [migratingHighlightIds, setMigratingHighlightIds] = useState([])
 
   useEffect(() => {
-    if (user) { fetchPosts(); fetchTags() }
+    if (user) fetchTags()
   }, [user])
+
+  useEffect(() => {
+    if (activeBlog) fetchPosts()
+  }, [activeBlog?.id])
 
   async function fetchPosts() {
     const { data, error } = await supabase
       .from('posts')
       .select('*, locations(*), highlights(*), post_tags(tags(id, name))')
-      .eq('user_id', user.id)
+      .eq('blog_id', activeBlog.id)
     if (error) console.error('fetchPosts failed:', error)
     if (data) {
       const withExtras = data.map(p => ({
@@ -180,7 +184,7 @@ export default function Post() {
   async function createPost(status) {
     const { data: trip, error: tripError } = await supabase
       .from('trips')
-      .insert({ user_id: user.id, title: form.title, status: 'visited' })
+      .insert({ user_id: user.id, blog_id: activeBlog.id, title: form.title, status: 'visited' })
       .select()
       .single()
 
@@ -188,6 +192,7 @@ export default function Post() {
 
     const { data: post, error } = await supabase.from('posts').insert({
       user_id: user.id,
+      blog_id: activeBlog.id,
       trip_id: trip.id,
       title: form.title,
       content: form.content,
@@ -270,7 +275,17 @@ export default function Post() {
     <div className="h-full pb-16 overflow-y-auto">
       <div className="max-w-2xl mx-auto px-4 py-4">
         <div className="flex items-center justify-between mb-4">
-          <h1 className="text-xl font-bold text-gray-900">My Posts</h1>
+          {blogs.length > 1 ? (
+            <select
+              value={activeBlog?.id ?? ''}
+              onChange={e => { closeForm(); setActiveBlogId(e.target.value) }}
+              className="text-xl font-bold text-gray-900 bg-transparent border-0 -ml-1 pr-6 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-lg"
+            >
+              {blogs.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          ) : (
+            <h1 className="text-xl font-bold text-gray-900">{activeBlog?.name ?? 'My Posts'}</h1>
+          )}
           <button
             onClick={openNewForm}
             className="flex items-center gap-1.5 bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"

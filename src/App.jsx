@@ -9,13 +9,23 @@ import Plan from './pages/Plan'
 import Feed from './pages/Feed'
 import Profile from './pages/Profile'
 import Blog from './pages/Blog'
-import PublicBlog from './pages/PublicBlog'
+import PublicBlog, { UserBlogRedirect } from './pages/PublicBlog'
+import JoinBlog, { PENDING_INVITE_KEY } from './pages/JoinBlog'
 import ConfirmSubscription from './pages/ConfirmSubscription'
 import Unsubscribe from './pages/Unsubscribe'
 
-// When logged out, '/' shows this account's own public blog instead of a
-// login wall — set once a username is chosen on the Profile page.
+// When logged out, '/' shows this site's own public blog instead of a login
+// wall. Prefer VITE_OWNER_BLOG_SLUG; VITE_OWNER_USERNAME still works (it's
+// forwarded to that user's first blog).
+const OWNER_BLOG_SLUG = import.meta.env.VITE_OWNER_BLOG_SLUG
 const OWNER_USERNAME = import.meta.env.VITE_OWNER_USERNAME
+const OWNER_PATH = OWNER_BLOG_SLUG ? `/b/${OWNER_BLOG_SLUG}` : OWNER_USERNAME ? `/u/${OWNER_USERNAME}` : null
+
+// Someone who followed an invite link, logged in, and was bounced back to '/'
+// by the login flow gets sent on to finish joining.
+function pendingInviteToken() {
+  try { return localStorage.getItem(PENDING_INVITE_KEY) } catch { return null }
+}
 
 function AuthenticatedApp() {
   return (
@@ -41,7 +51,9 @@ function AppRoutes() {
 
   return (
     <Routes>
-      <Route path="/u/:username" element={<PublicBlog />} />
+      <Route path="/b/:slug" element={<PublicBlog />} />
+      <Route path="/u/:username" element={<UserBlogRedirect />} />
+      <Route path="/join/:token" element={<JoinBlog />} />
       <Route path="/confirm" element={<ConfirmSubscription />} />
       <Route path="/unsubscribe" element={<Unsubscribe />} />
       <Route path="/login" element={session ? <Navigate to="/" replace /> : <LoginPage />} />
@@ -49,9 +61,9 @@ function AppRoutes() {
         path="/*"
         element={
           session ? (
-            <AuthenticatedApp />
-          ) : OWNER_USERNAME ? (
-            <Navigate to={`/u/${OWNER_USERNAME}`} replace />
+            pendingInviteToken() ? <Navigate to={`/join/${pendingInviteToken()}`} replace /> : <AuthenticatedApp />
+          ) : OWNER_PATH ? (
+            <Navigate to={OWNER_PATH} replace />
           ) : (
             <LoginPage />
           )

@@ -2,7 +2,7 @@ import { ChevronDown, ChevronUp, MapPin, MapPinned, Compass } from 'lucide-react
 import PostContent from '../editor/PostContent'
 import HighlightsMap from '../map/HighlightsMap'
 
-export default function PostCard({ post, isExpanded, isLinked, onToggle, formatDate, tripDate }) {
+export default function PostCard({ post, authors = [], isExpanded, isLinked, onToggle, formatDate, tripDate }) {
   return (
     <div
       id={`post-${post.id}`}
@@ -26,6 +26,9 @@ export default function PostCard({ post, isExpanded, isLinked, onToggle, formatD
           <p className="font-semibold text-white text-lg truncate">{post.title}</p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1.5">
             <span className="text-xs text-slate-500">{formatDate(tripDate(post))}</span>
+            {authors.length > 0 && (
+              <span className="text-xs text-slate-400">by {authors.map(a => `@${a}`).join(' & ')}</span>
+            )}
             {post.locations?.length > 0 && (
               <span className="flex items-center gap-1 text-xs text-slate-400">
                 <MapPin className="w-3 h-3" />

@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { MapPin, BookOpen, PenLine, LogOut, Edit3, Check, ScrollText, Mail } from 'lucide-react'
+import BlogSettings from '../components/blog/BlogSettings'
+import { MapPin, BookOpen, PenLine, LogOut, Edit3, Check, Mail } from 'lucide-react'
 
 export default function Profile() {
-  const { user, profile, setProfile } = useAuth()
-  const navigate = useNavigate()
+  const { user, profile, setProfile, blogs, blogsLoaded } = useAuth()
   const [stats, setStats] = useState({ posts: 0, plans: 0, locations: 0 })
   const [editingUsername, setEditingUsername] = useState(false)
   const [username, setUsername] = useState('')
@@ -22,14 +21,15 @@ export default function Profile() {
   }, [profile])
 
   useEffect(() => {
-    if (user) fetchStats()
-  }, [user])
+    if (user && blogsLoaded) fetchStats()
+  }, [user, blogsLoaded, blogs])
 
   async function fetchStats() {
+    const blogIds = blogs.map(b => b.id)
     const [postsRes, plansRes, locsRes] = await Promise.all([
-      supabase.from('posts').select('id', { count: 'exact' }).eq('user_id', user.id),
+      supabase.from('posts').select('id', { count: 'exact', head: true }).in('blog_id', blogIds),
       supabase.from('plans').select('id', { count: 'exact' }).eq('user_id', user.id),
-      supabase.from('locations').select('id, trips!inner(user_id)', { count: 'exact', head: true }).eq('trips.user_id', user.id),
+      supabase.from('locations').select('id, trips!inner(blog_id)', { count: 'exact', head: true }).in('trips.blog_id', blogIds),
     ])
     setStats({
       posts: postsRes.count ?? 0,
@@ -174,13 +174,7 @@ export default function Profile() {
           </button>
         </div>
 
-        <button
-          onClick={() => navigate('/blog')}
-          className="w-full flex items-center justify-center gap-2 py-3 border border-indigo-200 text-indigo-600 rounded-xl hover:bg-indigo-50 transition-colors text-sm font-medium mb-3"
-        >
-          <ScrollText className="w-4 h-4" />
-          View My Blog
-        </button>
+        <BlogSettings />
 
         <button
           onClick={signOut}

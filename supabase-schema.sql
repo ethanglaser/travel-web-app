@@ -437,3 +437,407 @@ alter table public.profiles add column if not exists notify_on_follow_posts bool
 -- chronological grouping on the frontend.
 
 alter table public.posts add column if not exists pinned boolean not null default false;
+
+-- ============================
+-- Shared blogs (multi-member blogs, co-authored posts)
+-- ============================
+-- A blog is now its own entity that one or more accounts belong to, instead
+-- of being "whatever posts a user_id wrote". Posts/trips belong to a blog;
+-- followers and email subscribers attach to the blog. Every existing user
+-- gets a one-member "solo" blog holding their current posts, so nothing
+-- changes visibly until a second member is invited.
+--
+-- SAFE-BY-DESIGN: this block is additive. Old user_id columns, old RLS
+-- policies and the old `follows` / post_subscribers.blogger_id data are left
+-- in place so the currently deployed frontend and edge functions keep
+-- working until they're switched over. A BEFORE INSERT trigger fills in
+-- blog_id for inserts that don't send it yet. Cleanup of the old columns
+-- and policies is a separate, later step (see end of block).
+--
+-- Take a backup first (npm run backup). Runs in one transaction: any error
+-- rolls the whole thing back.
+
+begin;
+
+-- ---------- Tables ----------
+
+create table if not exists public.blogs (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{0,38}$'),
+  name text not null,
+  bio text,
+  created_at timestamptz default now()
+);
+
+-- status: a member can invite someone ('pending'); the invitee flips it to
+-- 'accepted'. All members are equal (no admin tier).
+create table if not exists public.blog_members (
+  blog_id uuid references public.blogs(id) on delete cascade not null,
+  user_id uuid references auth.users(id) on delete cascade not null,
+  status text not null default 'accepted' check (status in ('pending', 'accepted')),
+  created_at timestamptz default now(),
+  primary key (blog_id, user_id)
+);
+create index if not exists blog_members_user_idx on public.blog_members (user_id);
+
+-- Who is credited on a post. Filled automatically by trigger (below) with
+-- the creator and anyone who saves an edit.
+create table if not exists public.post_authors (
+  post_id uuid references public.posts(id) on delete cascade not null,
+  user_id uuid references auth.users(id) on delete cascade not null,
+  created_at timestamptz default now(),
+  primary key (post_id, user_id)
+);
+
+-- Profiles follow blogs (replaces `follows`, which pointed at users).
+create table if not exists public.blog_follows (
+  follower_id uuid references auth.users(id) on delete cascade not null,
+  blog_id uuid references public.blogs(id) on delete cascade not null,
+  created_at timestamptz default now(),
+  primary key (follower_id, blog_id)
+);
+
+alter table public.posts add column if not exists blog_id uuid references public.blogs(id) on delete cascade;
+-- Visited trips belong to a blog; planned trips (from the Plan page) stay
+-- personal to their creator for now, so blog_id is nullable here.
+alter table public.trips add column if not exists blog_id uuid references public.blogs(id) on delete cascade;
+alter table public.post_subscribers add column if not exists blog_id uuid references public.blogs(id) on delete cascade;
+alter table public.post_subscribers alter column blogger_id drop not null;
+
+-- ---------- Helper functions ----------
+
+-- security definer so policies on blog_members can call it without
+-- recursing into blog_members' own RLS.
+create or replace function public.is_blog_member(b uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.blog_members
+    where blog_id = b and user_id = auth.uid() and status = 'accepted'
+  );
+$$;
+
+-- The only way to create a blog: makes the caller its first member.
+create or replace function public.create_blog(p_slug text, p_name text)
+returns public.blogs language plpgsql security definer set search_path = public as $$
+declare
+  b public.blogs;
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in';
+  end if;
+  insert into public.blogs (slug, name) values (p_slug, p_name) returning * into b;
+  insert into public.blog_members (blog_id, user_id, status) values (b.id, auth.uid(), 'accepted');
+  return b;
+end;
+$$;
+
+-- ---------- Backfill: one solo blog per existing user ----------
+
+do $$
+declare
+  r record;
+  base text;
+  candidate text;
+  new_blog uuid;
+begin
+  for r in
+    select p.id, p.username, p.bio
+    from public.profiles p
+    where not exists (select 1 from public.blog_members m where m.user_id = p.id)
+  loop
+    base := left(trim(both '-' from lower(regexp_replace(coalesce(r.username, ''), '[^a-zA-Z0-9]+', '-', 'g'))), 39);
+    candidate := base;
+    if candidate = '' or exists (select 1 from public.blogs where slug = candidate) then
+      candidate := 'blog-' || substr(replace(r.id::text, '-', ''), 1, 8);
+    end if;
+    insert into public.blogs (slug, name, bio)
+    values (candidate, coalesce(r.username, 'My Travel Blog'), r.bio)
+    returning id into new_blog;
+    insert into public.blog_members (blog_id, user_id, status) values (new_blog, r.id, 'accepted');
+  end loop;
+end;
+$$;
+
+-- Point existing content at each author's solo blog.
+update public.posts p
+set blog_id = (select m.blog_id from public.blog_members m where m.user_id = p.user_id order by m.created_at limit 1)
+where p.blog_id is null;
+
+update public.trips t
+set blog_id = (select m.blog_id from public.blog_members m where m.user_id = t.user_id order by m.created_at limit 1)
+where t.blog_id is null and t.status = 'visited';
+
+update public.post_subscribers s
+set blog_id = (select m.blog_id from public.blog_members m where m.user_id = s.blogger_id order by m.created_at limit 1)
+where s.blog_id is null and s.blogger_id is not null;
+
+insert into public.blog_follows (follower_id, blog_id, created_at)
+select f.follower_id,
+       (select m.blog_id from public.blog_members m where m.user_id = f.following_id order by m.created_at limit 1),
+       f.created_at
+from public.follows f
+where exists (select 1 from public.blog_members m where m.user_id = f.following_id)
+on conflict do nothing;
+
+insert into public.post_authors (post_id, user_id)
+select id, user_id from public.posts
+on conflict do nothing;
+
+create unique index if not exists post_subscribers_blog_email_unique
+  on public.post_subscribers (blog_id, email) where blog_id is not null;
+
+-- Every post must belong to a blog (the trigger below fills it in for
+-- inserts from the not-yet-updated frontend).
+create or replace function public.default_blog_id()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.blog_id is null then
+    select m.blog_id into new.blog_id
+    from public.blog_members m
+    where m.user_id = new.user_id and m.status = 'accepted'
+    order by m.created_at limit 1;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists posts_default_blog on public.posts;
+create trigger posts_default_blog before insert on public.posts
+  for each row execute procedure public.default_blog_id();
+
+-- Planned trips intentionally stay without a blog.
+create or replace function public.default_trip_blog_id()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.blog_id is null and new.status = 'visited' then
+    select m.blog_id into new.blog_id
+    from public.blog_members m
+    where m.user_id = new.user_id and m.status = 'accepted'
+    order by m.created_at limit 1;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trips_default_blog on public.trips;
+create trigger trips_default_blog before insert on public.trips
+  for each row execute procedure public.default_trip_blog_id();
+
+alter table public.posts alter column blog_id set not null;
+create index if not exists posts_blog_idx on public.posts (blog_id);
+create index if not exists trips_blog_idx on public.trips (blog_id);
+
+-- ---------- Automatic byline ----------
+-- Whoever creates a post, and whoever saves an edit to it, is credited.
+-- Credit is only ever added, never removed automatically.
+
+create or replace function public.credit_post_author()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.post_authors (post_id, user_id) values (new.id, new.user_id)
+  on conflict do nothing;
+  if auth.uid() is not null and public.is_blog_member(new.blog_id) then
+    insert into public.post_authors (post_id, user_id) values (new.id, auth.uid())
+    on conflict do nothing;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists posts_credit_author on public.posts;
+create trigger posts_credit_author after insert or update on public.posts
+  for each row execute procedure public.credit_post_author();
+
+-- New signups get a solo blog too, so they can post right away.
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  new_blog uuid;
+begin
+  insert into public.profiles (id) values (new.id) on conflict (id) do nothing;
+  insert into public.blogs (slug, name)
+  values ('blog-' || substr(replace(new.id::text, '-', ''), 1, 8), 'My Travel Blog')
+  returning id into new_blog;
+  insert into public.blog_members (blog_id, user_id, status) values (new_blog, new.id, 'accepted');
+  return new;
+end;
+$$;
+
+-- ---------- Row Level Security ----------
+
+alter table public.blogs enable row level security;
+alter table public.blog_members enable row level security;
+alter table public.post_authors enable row level security;
+alter table public.blog_follows enable row level security;
+
+-- Blogs: public to read, members edit. Creation goes through create_blog().
+drop policy if exists "Blogs are viewable by everyone" on public.blogs;
+create policy "Blogs are viewable by everyone" on public.blogs for select using (true);
+drop policy if exists "Members update their blog" on public.blogs;
+create policy "Members update their blog" on public.blogs for update
+  using (public.is_blog_member(id)) with check (public.is_blog_member(id));
+
+-- Membership: accepted members are public (for bylines); pending rows are
+-- visible only to the invitee and the blog's members.
+drop policy if exists "Members are viewable" on public.blog_members;
+create policy "Members are viewable" on public.blog_members for select
+  using (status = 'accepted' or user_id = auth.uid() or public.is_blog_member(blog_id));
+drop policy if exists "Members invite others" on public.blog_members;
+create policy "Members invite others" on public.blog_members for insert
+  with check (status = 'pending' and user_id <> auth.uid() and public.is_blog_member(blog_id));
+drop policy if exists "Invitee accepts" on public.blog_members;
+create policy "Invitee accepts" on public.blog_members for update
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and status = 'accepted');
+drop policy if exists "Leave or remove" on public.blog_members;
+create policy "Leave or remove" on public.blog_members for delete
+  using (user_id = auth.uid() or public.is_blog_member(blog_id));
+
+-- Post authors: read-only to clients (rows are written by the trigger).
+drop policy if exists "Post authors viewable with their post" on public.post_authors;
+create policy "Post authors viewable with their post" on public.post_authors for select
+  using (exists (
+    select 1 from public.posts p
+    where p.id = post_authors.post_id and (p.status = 'published' or public.is_blog_member(p.blog_id))
+  ));
+
+drop policy if exists "Blog follows are viewable by everyone" on public.blog_follows;
+create policy "Blog follows are viewable by everyone" on public.blog_follows for select using (true);
+drop policy if exists "Users manage own blog follows" on public.blog_follows;
+create policy "Users manage own blog follows" on public.blog_follows for all
+  using (auth.uid() = follower_id) with check (auth.uid() = follower_id);
+
+-- Content: members of the blog get full access, alongside the old
+-- owner-only policies (policies are OR'd together).
+drop policy if exists "Blog members manage posts" on public.posts;
+create policy "Blog members manage posts" on public.posts for all
+  using (public.is_blog_member(blog_id))
+  with check (public.is_blog_member(blog_id));
+
+drop policy if exists "Blog members manage trips" on public.trips;
+create policy "Blog members manage trips" on public.trips for all
+  using (blog_id is not null and public.is_blog_member(blog_id))
+  with check (blog_id is not null and public.is_blog_member(blog_id));
+
+drop policy if exists "Blog members manage locations" on public.locations;
+create policy "Blog members manage locations" on public.locations for all
+  using (exists (select 1 from public.trips t where t.id = locations.trip_id and t.blog_id is not null and public.is_blog_member(t.blog_id)))
+  with check (exists (select 1 from public.trips t where t.id = locations.trip_id and t.blog_id is not null and public.is_blog_member(t.blog_id)));
+
+drop policy if exists "Blog members manage post highlights" on public.highlights;
+create policy "Blog members manage post highlights" on public.highlights for all
+  using (post_id is not null and exists (select 1 from public.posts p where p.id = highlights.post_id and public.is_blog_member(p.blog_id)))
+  with check (post_id is not null and exists (select 1 from public.posts p where p.id = highlights.post_id and public.is_blog_member(p.blog_id)));
+
+drop policy if exists "Blog members manage post tags" on public.post_tags;
+create policy "Blog members manage post tags" on public.post_tags for all
+  using (exists (select 1 from public.posts p where p.id = post_tags.post_id and public.is_blog_member(p.blog_id)))
+  with check (exists (select 1 from public.posts p where p.id = post_tags.post_id and public.is_blog_member(p.blog_id)));
+
+commit;
+
+-- ---------- Verify (run after; counts should line up) ----------
+-- select (select count(*) from auth.users) users, (select count(*) from public.blogs) blogs,
+--        (select count(*) from public.blog_members) members;
+-- select count(*) as posts_without_blog from public.posts where blog_id is null;      -- 0
+-- select (select count(*) from public.follows) old_follows, (select count(*) from public.blog_follows) blog_follows;
+-- select (select count(*) from public.posts) posts, (select count(*) from public.post_authors) author_rows;
+
+-- ---------- Later cleanup (NOT part of this run) ----------
+-- Once the new frontend + edge functions are live and verified, drop the old
+-- owner-only policies ("Users manage own posts", "Users can view own posts"),
+-- the `follows` table, and post_subscribers.blogger_id.
+
+-- ============================
+-- Blog invite links
+-- ============================
+-- A member generates a single-use link (valid 14 days) and sends it to
+-- whoever they want to add — it works whether or not that person already has
+-- an account (opening it prompts a sign-in, which creates the account).
+-- Opening the link shows the blog name; accepting it makes the signed-in
+-- user an accepted member. No email service involved.
+
+begin;
+
+create table if not exists public.blog_invites (
+  id uuid primary key default gen_random_uuid(),
+  blog_id uuid references public.blogs(id) on delete cascade not null,
+  token uuid not null unique default gen_random_uuid(),
+  created_by uuid references auth.users(id) on delete cascade not null default auth.uid(),
+  created_at timestamptz default now(),
+  expires_at timestamptz not null default now() + interval '14 days',
+  used_by uuid references auth.users(id) on delete set null,
+  used_at timestamptz
+);
+
+alter table public.blog_invites enable row level security;
+
+drop policy if exists "Members view invites" on public.blog_invites;
+create policy "Members view invites" on public.blog_invites for select
+  using (public.is_blog_member(blog_id));
+drop policy if exists "Members create invites" on public.blog_invites;
+create policy "Members create invites" on public.blog_invites for insert
+  with check (public.is_blog_member(blog_id) and created_by = auth.uid());
+drop policy if exists "Members revoke invites" on public.blog_invites;
+create policy "Members revoke invites" on public.blog_invites for delete
+  using (public.is_blog_member(blog_id));
+
+-- Lets a not-yet-signed-in visitor see which blog a link is for (and whether
+-- it's still usable) without being able to list invites.
+create or replace function public.get_blog_invite(p_token uuid)
+returns table (blog_name text, blog_slug text, valid boolean)
+language sql stable security definer set search_path = public as $$
+  select b.name, b.slug, (i.used_at is null and i.expires_at > now())
+  from public.blog_invites i
+  join public.blogs b on b.id = i.blog_id
+  where i.token = p_token;
+$$;
+
+create or replace function public.accept_blog_invite(p_token uuid)
+returns public.blogs language plpgsql security definer set search_path = public as $$
+declare
+  inv public.blog_invites;
+  b public.blogs;
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in';
+  end if;
+  select * into inv from public.blog_invites
+  where token = p_token and used_at is null and expires_at > now()
+  for update;
+  if not found then
+    raise exception 'This invite link is invalid or has expired';
+  end if;
+  insert into public.blog_members (blog_id, user_id, status)
+  values (inv.blog_id, auth.uid(), 'accepted')
+  on conflict (blog_id, user_id) do update set status = 'accepted';
+  update public.blog_invites set used_by = auth.uid(), used_at = now() where id = inv.id;
+  select * into b from public.blogs where id = inv.blog_id;
+  return b;
+end;
+$$;
+
+commit;
+
+-- ============================
+-- Hide draft/planned places from the public API
+-- ============================
+-- Locations and trips were readable by anyone, so the places and titles
+-- behind draft posts and planned trips could be fetched straight from the
+-- API even though the blog UI hid them. Now the public (and non-members) can
+-- only read places and trips that belong to a PUBLISHED post. Owners and blog
+-- members keep full access through the existing "manage" policies, and plan
+-- owners keep their planned trips.
+
+begin;
+
+drop policy if exists "Locations are viewable by everyone" on public.locations;
+drop policy if exists "Locations of published posts are viewable" on public.locations;
+create policy "Locations of published posts are viewable" on public.locations for select
+  using (exists (select 1 from public.posts p where p.id = locations.post_id and p.status = 'published'));
+
+drop policy if exists "Trips are viewable by everyone" on public.trips;
+drop policy if exists "Trips of published posts are viewable" on public.trips;
+create policy "Trips of published posts are viewable" on public.trips for select
+  using (exists (select 1 from public.posts p where p.trip_id = trips.id and p.status = 'published'));
+
+commit;

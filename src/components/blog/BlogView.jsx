@@ -1,22 +1,23 @@
 import { useState, useEffect, useMemo } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { ArrowLeft, UserPlus, Check } from 'lucide-react'
 import PostCard from '../post/PostCard'
 import SubscribeForm from './SubscribeForm'
 import TravelMap from '../map/TravelMap'
-import { fetchUserPins } from '../../lib/pins'
+import { fetchBlogPins } from '../../lib/pins'
 
-// Renders a user's published-post blog, either as the owner's own view
-// (isOwnerView, reached via /blog) or a public read-only view for any
-// visitor — logged in or not — reached via /u/:username.
-export default function BlogView({ userId, username, isOwnerView = false }) {
-  const { session, user, profile: myProfile } = useAuth()
+// Renders a blog's published posts, either as a member's own view of their
+// active blog (isOwnerView, reached via /blog, `blog` passed in) or a public
+// read-only view for any visitor — logged in or not — reached via /b/:slug.
+export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = false }) {
+  const { session, user, blogs: myBlogs } = useAuth()
   const navigate = useNavigate()
   const routerLocation = useLocation()
-  const [profile, setProfile] = useState(isOwnerView ? myProfile : null)
-  const [profileLoading, setProfileLoading] = useState(!isOwnerView)
+  const [fetchedBlog, setFetchedBlog] = useState(null)
+  const [blogLoading, setBlogLoading] = useState(!isOwnerView)
+  const [authorsByPost, setAuthorsByPost] = useState({})
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
   const [expandedId, setExpandedId] = useState(null)
@@ -26,38 +27,34 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
   const [pins, setPins] = useState([])
   const [pinsLoading, setPinsLoading] = useState(true)
 
-  const targetUserId = isOwnerView ? userId : profile?.id
-  // Upcoming/planned trips are only shown to the traveler themselves — a visitor
-  // or follower only ever sees past (visited) pins, so this map can't be used to
-  // tell when someone's going to be away from home.
-  const canSeePlanned = isOwnerView || (!!user && user.id === targetUserId)
-
+  const blog = isOwnerView ? ownBlog : fetchedBlog
+  const blogId = blog?.id
+  const isMember = !!blogId && myBlogs.some(b => b.id === blogId)
   useEffect(() => {
-    if (isOwnerView) { setProfile(myProfile); return }
-    if (!username) return
+    if (isOwnerView) return
     let cancelled = false
-    setProfileLoading(true)
-    supabase.from('profiles').select('*').eq('username', username).maybeSingle().then(({ data }) => {
+    setBlogLoading(true)
+    supabase.from('blogs').select('*').eq('slug', slug).maybeSingle().then(({ data }) => {
       if (!cancelled) {
-        setProfile(data)
-        setProfileLoading(false)
+        setFetchedBlog(data)
+        setBlogLoading(false)
       }
     })
     return () => { cancelled = true }
-  }, [isOwnerView, username, myProfile])
+  }, [isOwnerView, slug])
 
   useEffect(() => {
-    if (targetUserId) fetchPosts()
-  }, [targetUserId])
+    if (blogId) fetchPosts()
+  }, [blogId])
 
   useEffect(() => {
-    if (!targetUserId) return
+    if (!blogId) return
     setPinsLoading(true)
-    fetchUserPins(targetUserId).then(data => {
-      setPins(canSeePlanned ? data : data.filter(p => p.status !== 'planned'))
+    fetchBlogPins(blogId).then(data => {
+      setPins(data)
       setPinsLoading(false)
     })
-  }, [targetUserId, canSeePlanned])
+  }, [blogId])
 
   // Deep-link from a map pin: auto-expand and scroll to the linked post
   useEffect(() => {
@@ -71,43 +68,56 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
   }, [routerLocation.state, posts])
 
   useEffect(() => {
-    if (isOwnerView || !user || !targetUserId || user.id === targetUserId) return
+    if (!user || !blogId || isMember) return
     supabase
-      .from('follows')
+      .from('blog_follows')
       .select('follower_id')
       .eq('follower_id', user.id)
-      .eq('following_id', targetUserId)
+      .eq('blog_id', blogId)
       .maybeSingle()
       .then(({ data }) => setFollowing(!!data))
-  }, [isOwnerView, user, targetUserId])
+  }, [user, blogId, isMember])
 
   async function fetchPosts() {
     setLoading(true)
     const { data } = await supabase
       .from('posts')
-      .select('*, locations(name, date), highlights(*), post_tags(tags(id, name))')
-      .eq('user_id', targetUserId)
+      .select('*, locations(name, date), highlights(*), post_tags(tags(id, name)), post_authors(user_id)')
+      .eq('blog_id', blogId)
       .eq('status', 'published')
     if (data) {
+      await loadAuthors(data)
       const withTags = data.map(p => ({ ...p, tags: (p.post_tags ?? []).map(pt => pt.tags) }))
       setPosts(withTags.sort((a, b) => new Date(tripDate(b)) - new Date(tripDate(a))))
     }
     setLoading(false)
   }
 
-  async function followUser() {
-    if (!user || !targetUserId) return
-    const { error } = await supabase.from('follows').insert({ follower_id: user.id, following_id: targetUserId })
+  // post_authors points at auth users, not profiles, so usernames are looked up separately.
+  async function loadAuthors(rows) {
+    const ids = [...new Set(rows.flatMap(p => (p.post_authors ?? []).map(a => a.user_id)))]
+    if (ids.length === 0) return
+    const { data: authorProfiles } = await supabase.from('profiles').select('id, username').in('id', ids)
+    const names = new Map((authorProfiles ?? []).map(p => [p.id, p.username]))
+    setAuthorsByPost(Object.fromEntries(rows.map(p => [
+      p.id,
+      (p.post_authors ?? []).map(a => names.get(a.user_id)).filter(Boolean),
+    ])))
+  }
+
+  async function followBlog() {
+    if (!user || !blogId) return
+    const { error } = await supabase.from('blog_follows').insert({ follower_id: user.id, blog_id: blogId })
     if (!error) setFollowing(true)
   }
 
-  async function unfollowUser() {
-    if (!user || !targetUserId) return
+  async function unfollowBlog() {
+    if (!user || !blogId) return
     const { error } = await supabase
-      .from('follows')
+      .from('blog_follows')
       .delete()
       .eq('follower_id', user.id)
-      .eq('following_id', targetUserId)
+      .eq('blog_id', blogId)
     if (!error) setFollowing(false)
   }
 
@@ -162,18 +172,18 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
       .sort((a, b) => a.title.localeCompare(b.title))
   }, [timelinePosts, selectedTagId])
 
-  if (!isOwnerView && !profileLoading && !profile) {
+  if (!blogLoading && !blog) {
     return (
       <div className="h-full flex items-center justify-center bg-slate-950 text-slate-100 px-4">
         <div className="text-center">
           <p className="text-lg font-semibold mb-1">This blog doesn't exist</p>
-          <p className="text-sm text-slate-500">No user found with that username.</p>
+          <p className="text-sm text-slate-500">No blog found at that address.</p>
         </div>
       </div>
     )
   }
 
-  const isNonOwnerViewer = !isOwnerView && !!targetUserId && user?.id !== targetUserId
+  const canFollow = !!user && !!blogId && !isMember
 
   return (
     <div className="h-full pb-16 overflow-y-auto bg-slate-950 text-slate-100">
@@ -189,7 +199,7 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
         )}
         <div className="flex-1 min-w-0">
           <h1 className="font-bold text-white text-lg leading-tight">
-            {profile?.username ? `@${profile.username}'s Blog` : 'My Travel Blog'}
+            {blog?.name ?? 'Travel Blog'}
           </h1>
           <p className="text-xs text-slate-500">{timelinePosts.length} {timelinePosts.length === 1 ? 'trip' : 'trips'}</p>
         </div>
@@ -201,17 +211,17 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
             Log in
           </button>
         )}
-        {isNonOwnerViewer && (
+        {canFollow && (
           following ? (
             <button
-              onClick={unfollowUser}
+              onClick={unfollowBlog}
               className="shrink-0 flex items-center gap-1 text-xs text-slate-400 hover:text-red-400 px-3 py-1.5 rounded-lg border border-slate-800 hover:border-red-500/30 transition-colors"
             >
               <Check className="w-3.5 h-3.5" /> Following
             </button>
           ) : (
             <button
-              onClick={followUser}
+              onClick={followBlog}
               className="shrink-0 flex items-center gap-1 text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-700"
             >
               <UserPlus className="w-3.5 h-3.5" /> Follow
@@ -246,9 +256,9 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
         </div>
       </div>
 
-      {!isOwnerView && session === null && targetUserId && (
+      {session === null && blogId && (
         <div className="max-w-5xl mx-auto px-4 pt-4">
-          <SubscribeForm bloggerId={targetUserId} />
+          <SubscribeForm blogId={blogId} />
         </div>
       )}
 
@@ -259,7 +269,7 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
           ) : pins.length === 0 ? (
             <div className="h-full flex items-center justify-center text-slate-500">No places pinned yet</div>
           ) : (
-            <TravelMap pins={pins} blogPath={isOwnerView ? '/blog' : `/u/${profile?.username}`} />
+            <TravelMap pins={pins} blogPath={isOwnerView ? '/blog' : `/b/${blog?.slug}`} />
           )}
         </div>
       ) : (
@@ -272,6 +282,7 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
                   <PostCard
                     key={post.id}
                     post={post}
+                    authors={authorsByPost[post.id]}
                     isExpanded={expandedId === post.id}
                     isLinked={routerLocation.state?.expandPostId === post.id}
                     onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
@@ -317,6 +328,7 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
                     <PostCard
                       key={post.id}
                       post={post}
+                      authors={authorsByPost[post.id]}
                       isExpanded={expandedId === post.id}
                       isLinked={routerLocation.state?.expandPostId === post.id}
                       onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
@@ -356,6 +368,7 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
                           <div className={`pl-9 md:pl-0 ${isLeft ? 'md:col-start-1' : 'md:col-start-2'}`}>
                             <PostCard
                               post={post}
+                              authors={authorsByPost[post.id]}
                               isExpanded={isExpanded}
                               isLinked={isLinked}
                               onToggle={() => setExpandedId(isExpanded ? null : post.id)}
@@ -372,6 +385,16 @@ export default function BlogView({ userId, username, isOwnerView = false }) {
             </div>
           )}
         </div>
+      )}
+
+      {/* Public readers get a quiet pointer to the full site; members see their own app instead. */}
+      {!isOwnerView && (
+        <footer className="border-t border-slate-900 py-8 text-center text-xs text-slate-600">
+          Created on{' '}
+          <Link to="/login" className="text-slate-400 hover:text-slate-200 underline underline-offset-2">
+            {window.location.host}
+          </Link>
+        </footer>
       )}
     </div>
   )

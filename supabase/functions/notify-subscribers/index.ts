@@ -9,7 +9,7 @@
 // can't trigger a spam blast.
 //
 // Emails two distinct audiences: email-only `post_subscribers` (no app
-// account, confirmed via double opt-in) and in-app followers from `follows`
+// account, confirmed via double opt-in) and in-app followers from `blog_follows` (people follow a blog, not a person)
 // who have `profiles.notify_on_follow_posts` on (default true, toggled from
 // the Profile page) — the latter's email comes from auth.users via the
 // admin client since profiles doesn't store it.
@@ -36,22 +36,23 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    const { data: blogger } = await admin
-      .from("profiles")
-      .select("username")
-      .eq("id", record.user_id)
+    const { data: blog } = await admin
+      .from("blogs")
+      .select("name, slug")
+      .eq("id", record.blog_id)
       .maybeSingle();
+    if (!blog) return new Response("ok", { status: 200 });
 
     const { data: subscribers } = await admin
       .from("post_subscribers")
       .select("email, unsubscribe_token")
-      .eq("blogger_id", record.user_id)
+      .eq("blog_id", record.blog_id)
       .eq("confirmed", true);
 
     const { data: followers } = await admin
-      .from("follows")
+      .from("blog_follows")
       .select("follower_id")
-      .eq("following_id", record.user_id);
+      .eq("blog_id", record.blog_id);
 
     const followerIds = (followers ?? []).map(f => f.follower_id);
     const { data: notifiableProfiles } = followerIds.length
@@ -70,15 +71,22 @@ Deno.serve(async (req) => {
 
     const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
     const siteUrl = Deno.env.get("SITE_URL") ?? "http://localhost:5173";
-    const from = Deno.env.get("RESEND_FROM_EMAIL") ?? "Wandermap <onboarding@resend.dev>";
-    const blogUrl = `${siteUrl}/u/${blogger?.username ?? ""}`;
+    const from = Deno.env.get("RESEND_FROM_EMAIL") ?? "Globe Spinners <onboarding@resend.dev>";
+    const blogUrl = `${siteUrl}/b/${blog.slug}`;
 
-    for (const sub of subscribers ?? []) {
+    // Someone who both subscribed by email and follows with an account gets a
+    // single email (the follower one, controlled from their Profile page).
+    const followerEmailSet = new Set(followerEmails.map(e => e.toLowerCase()));
+    const emailOnlySubscribers = (subscribers ?? []).filter(
+      sub => !followerEmailSet.has(sub.email.toLowerCase()),
+    );
+
+    for (const sub of emailOnlySubscribers) {
       await resend.emails.send({
         from,
         to: sub.email,
-        subject: `@${blogger?.username} posted: ${record.title}`,
-        html: `<p><a href="${blogUrl}">@${blogger?.username}</a> just published a new post: <strong>${record.title}</strong>.</p>
+        subject: `${blog.name} posted: ${record.title}`,
+        html: `<p><a href="${blogUrl}">${blog.name}</a> just published a new post: <strong>${record.title}</strong>.</p>
 <p><a href="${blogUrl}">Read it here</a></p>
 <p style="color:#888;font-size:12px"><a href="${siteUrl}/unsubscribe?token=${sub.unsubscribe_token}">Unsubscribe</a></p>`,
       });
@@ -88,8 +96,8 @@ Deno.serve(async (req) => {
       await resend.emails.send({
         from,
         to: email,
-        subject: `@${blogger?.username} posted: ${record.title}`,
-        html: `<p><a href="${blogUrl}">@${blogger?.username}</a>, who you follow, just published a new post: <strong>${record.title}</strong>.</p>
+        subject: `${blog.name} posted: ${record.title}`,
+        html: `<p><a href="${blogUrl}">${blog.name}</a>, which you follow, just published a new post: <strong>${record.title}</strong>.</p>
 <p><a href="${blogUrl}">Read it here</a></p>
 <p style="color:#888;font-size:12px">Turn these emails off any time from your Profile page.</p>`,
       });

@@ -1,18 +1,51 @@
 import { supabase } from './supabase'
 
+const PIN_SELECT = '*, trips!inner(status, user_id, blog_id), posts(id, title)'
+
 // trips!inner is required here, not just trips(...) — PostgREST only lets an
 // embedded-resource filter restrict the parent rows with an inner join; with a
 // plain left join the filter only blanks out the embed, so every user's
 // locations would still come back (this was the bug behind "my friend's map
 // showed my pins").
-export async function fetchUserPins(userId) {
+
+// Visited pins for one blog, which every member shares.
+async function fetchBlogRows(blogIds) {
+  if (blogIds.length === 0) return []
   const { data, error } = await supabase
     .from('locations')
-    .select('*, trips!inner(status, user_id), posts(id, title)')
-    .eq('trips.user_id', userId)
+    .select(PIN_SELECT)
+    .in('trips.blog_id', blogIds)
+  return error || !data ? [] : data
+}
 
-  if (error || !data) return []
-  return groupPinsByPlace(data)
+// Planned trips aren't tied to a blog (they belong to the person who planned
+// them), so they're looked up by creator.
+async function fetchPlannedRows(userId) {
+  const { data, error } = await supabase
+    .from('locations')
+    .select(PIN_SELECT)
+    .eq('trips.user_id', userId)
+    .eq('trips.status', 'planned')
+  return error || !data ? [] : data
+}
+
+// Pins for a blog's map: only places from published posts, for everyone —
+// members included — so drafts and plans never show on the blog itself.
+// (Your Home map, below, is where drafts and planned trips live.)
+export async function fetchBlogPins(blogId) {
+  const { data, error } = await supabase
+    .from('locations')
+    .select('*, trips!inner(status, user_id, blog_id), posts!inner(id, title, status)')
+    .eq('trips.blog_id', blogId)
+    .eq('posts.status', 'published')
+  return error || !data ? [] : groupPinsByPlace(data)
+}
+
+// Pins for the signed-in user's home map: every blog they belong to, plus
+// their own planned trips.
+export async function fetchMyPins(userId, blogIds) {
+  const [visited, planned] = await Promise.all([fetchBlogRows(blogIds), fetchPlannedRows(userId)])
+  return groupPinsByPlace([...visited, ...planned])
 }
 
 // Merge locations at (roughly) the same spot into a single map pin, so a place visited across

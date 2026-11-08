@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { Mail } from 'lucide-react'
 
-export default function SubscribeForm({ bloggerId }) {
+export default function SubscribeForm({ blogId }) {
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState('idle') // idle | sending | sent | error
 
@@ -11,7 +11,7 @@ export default function SubscribeForm({ bloggerId }) {
     if (!email.trim()) return
     setStatus('sending')
     const { error } = await supabase.functions.invoke('subscribe', {
-      body: { blogger_id: bloggerId, email: email.trim() },
+      body: { blog_id: blogId, email: email.trim() },
     })
     setStatus(error ? 'error' : 'sent')
   }
