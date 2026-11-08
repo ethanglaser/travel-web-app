@@ -31,3 +31,6 @@ supabase/.temp
 .VSCodeCounter
 .vercel
 .env*
+
+# Local data backups (contain user emails + private posts)
+backups/
