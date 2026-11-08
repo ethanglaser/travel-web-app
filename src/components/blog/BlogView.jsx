@@ -257,7 +257,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
       </div>
 
       {session === null && blogId && (
-        <div className="max-w-5xl mx-auto px-4 pt-4">
+        <div className="max-w-screen-2xl mx-auto px-4 pt-4">
           <SubscribeForm blogId={blogId} />
         </div>
       )}
@@ -273,22 +273,23 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
           )}
         </div>
       ) : (
-        <div className="max-w-5xl mx-auto px-4 py-10">
+        <div className="max-w-screen-2xl mx-auto px-4 py-10">
           {!loading && pinnedPosts.length > 0 && (
             <div className="mb-12">
               <p className="text-xs font-semibold tracking-wide text-indigo-400 uppercase mb-3">Featured</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {pinnedPosts.map(post => (
-                  <PostCard
-                    key={post.id}
-                    post={post}
-                    authors={authorsByPost[post.id]}
-                    isExpanded={expandedId === post.id}
-                    isLinked={routerLocation.state?.expandPostId === post.id}
-                    onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
-                    formatDate={formatDate}
-                    tripDate={tripDate}
-                  />
+                  <div key={post.id} className={expandedId === post.id ? 'col-span-full' : ''}>
+                    <PostCard
+                      post={post}
+                      authors={authorsByPost[post.id]}
+                      isExpanded={expandedId === post.id}
+                      isLinked={routerLocation.state?.expandPostId === post.id}
+                      onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
+                      formatDate={formatDate}
+                      tripDate={tripDate}
+                    />
+                  </div>
                 ))}
               </div>
             </div>
@@ -325,16 +326,17 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                   {taggedPosts.map(post => (
-                    <PostCard
-                      key={post.id}
-                      post={post}
-                      authors={authorsByPost[post.id]}
-                      isExpanded={expandedId === post.id}
-                      isLinked={routerLocation.state?.expandPostId === post.id}
-                      onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
-                      formatDate={formatDate}
-                      tripDate={tripDate}
-                    />
+                    <div key={post.id} className={expandedId === post.id ? 'col-span-full' : ''}>
+                      <PostCard
+                        post={post}
+                        authors={authorsByPost[post.id]}
+                        isExpanded={expandedId === post.id}
+                        isLinked={routerLocation.state?.expandPostId === post.id}
+                        onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
+                        formatDate={formatDate}
+                        tripDate={tripDate}
+                      />
+                    </div>
                   ))}
                 </div>
               )}
@@ -363,9 +365,10 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
                       return (
                         <div key={post.id} className="relative md:grid md:grid-cols-2 md:gap-x-12">
                           {/* Timeline dot */}
-                          <div className="absolute left-4 md:left-1/2 top-6 w-3 h-3 rounded-full bg-indigo-400 ring-4 ring-slate-950 -translate-x-1/2 z-10" />
+                          <div className={`absolute left-4 md:left-1/2 top-6 w-3 h-3 rounded-full bg-indigo-400 ring-4 ring-slate-950 -translate-x-1/2 z-10 ${isExpanded ? 'md:hidden' : ''}`} />
 
-                          <div className={`pl-9 md:pl-0 ${isLeft ? 'md:col-start-1' : 'md:col-start-2'}`}>
+                          {/* An opened post spans the full width; closed cards stay in their zigzag column. */}
+                          <div className={`pl-9 md:pl-0 ${isExpanded ? 'md:col-span-2 md:col-start-1' : isLeft ? 'md:col-start-1' : 'md:col-start-2'}`}>
                             <PostCard
                               post={post}
                               authors={authorsByPost[post.id]}
