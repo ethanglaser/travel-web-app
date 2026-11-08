@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Map, { Marker, Popup, NavigationControl } from 'react-map-gl/mapbox'
 import { MapPin, CheckCircle2, Clock, X, ArrowRight } from 'lucide-react'
@@ -30,16 +30,45 @@ function formatMonthYear(dateStr) {
   return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
 }
 
+const WORLD_VIEW = { longitude: 10, latitude: 20, zoom: 1.5 }
+const FIT_OPTIONS = { padding: 60, maxZoom: 8 }
+
+// Smallest box containing every pin, as [[west, south], [east, north]].
+function boundsOf(pins) {
+  if (pins.length === 0) return null
+  const lngs = pins.map(p => p.longitude)
+  const lats = pins.map(p => p.latitude)
+  return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]]
+}
+
 export default function TravelMap({ pins = [], filter = 'all', blogPath = '/blog' }) {
   const navigate = useNavigate()
-  const [viewState, setViewState] = useState({ longitude: 10, latitude: 20, zoom: 1.5 })
+  const mapRef = useRef(null)
+  const loadedRef = useRef(false)
+  const filtered = useMemo(() => pins.filter(p => filter === 'all' || p.status === filter), [pins, filter])
+  const bounds = useMemo(() => boundsOf(filtered), [filtered])
+  // Start centered on the pins so there's no flash of the whole world before the fit.
+  const [viewState, setViewState] = useState(() => {
+    const b = boundsOf(pins.filter(p => filter === 'all' || p.status === filter))
+    return b
+      ? { longitude: (b[0][0] + b[1][0]) / 2, latitude: (b[0][1] + b[1][1]) / 2, zoom: 3 }
+      : WORLD_VIEW
+  })
   const [selectedPin, setSelectedPin] = useState(null)
 
-  const filtered = pins.filter(p => filter === 'all' || p.status === filter)
+  // Re-frame when the set of pins changes (e.g. switching All / Visited / Planned).
+  useEffect(() => {
+    if (loadedRef.current && bounds) mapRef.current?.fitBounds(bounds, { ...FIT_OPTIONS, duration: 800 })
+  }, [bounds])
 
   return (
     <Map
+      ref={mapRef}
       {...viewState}
+      onLoad={() => {
+        loadedRef.current = true
+        if (bounds) mapRef.current?.fitBounds(bounds, { ...FIT_OPTIONS, duration: 0 })
+      }}
       onMove={e => setViewState(e.viewState)}
       style={{ width: '100%', height: '100%' }}
       mapStyle="mapbox://styles/mapbox/outdoors-v12"
