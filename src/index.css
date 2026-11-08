@@ -13,7 +13,7 @@ html, body, #root {
   font-family: 'Inter', system-ui, sans-serif;
 }
 
-/* Wandermap pin popup — strip Mapbox defaults, let our card take over */
+/* Globe Spinners pin popup — strip Mapbox defaults, let our card take over */
 .wm-popup .mapboxgl-popup-content {
   padding: 0;
   border-radius: 12px;

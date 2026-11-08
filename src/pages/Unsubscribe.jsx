@@ -34,7 +34,7 @@ export default function Unsubscribe() {
           </>
         )}
         <Link to="/login" className="inline-block mt-6 text-sm text-indigo-300 hover:text-indigo-200">
-          Go to Wandermap →
+          Go to Globe Spinners →
         </Link>
       </div>
     </div>

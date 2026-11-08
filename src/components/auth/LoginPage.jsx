@@ -42,7 +42,7 @@ export default function LoginPage() {
           <div className="w-16 h-16 bg-indigo-600 rounded-full flex items-center justify-center mb-4">
             <Plane className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">Wandermap</h1>
+          <h1 className="text-2xl font-bold text-gray-900">Globe Spinners</h1>
           <p className="text-gray-500 text-sm mt-1">Your travel story, mapped.</p>
         </div>
 
