@@ -94,7 +94,7 @@ export default function PostPage() {
 
       <article className="max-w-screen-xl mx-auto px-4 py-8">
         {post.thumbnail_url && (
-          <img src={post.thumbnail_url} alt={post.title} className="w-full h-56 md:h-96 object-cover rounded-2xl mb-6" />
+          <img src={post.thumbnail_url} alt={post.title} className="block mx-auto w-auto max-w-full rounded-2xl mb-6" style={{ maxHeight: '70vh' }} />
         )}
 
         <h1 className="text-3xl md:text-4xl font-bold text-white">{post.title}</h1>

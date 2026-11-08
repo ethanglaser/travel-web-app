@@ -49,7 +49,7 @@ function renderNode(node, key) {
       const { src, alt, caption, width } = node.attrs || {}
       return (
         <figure key={key} className="not-prose mx-auto my-3" style={{ width: width || '100%' }}>
-          <img src={src} alt={alt || ''} className="w-full rounded-lg block" />
+          <img src={src} alt={alt || ''} className="rounded-lg block mx-auto w-auto max-w-full" style={{ maxHeight: '80vh' }} />
           {caption && <figcaption className="mt-1.5 text-xs text-gray-500 text-center italic">{caption}</figcaption>}
         </figure>
       )

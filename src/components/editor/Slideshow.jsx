@@ -12,8 +12,8 @@ export default function Slideshow({ images, width, editable = false, onCaptionCh
 
   return (
     <div className="not-prose mx-auto my-3" style={{ width: width || '100%', minWidth: 160 }}>
-      <div className="relative rounded-lg overflow-hidden bg-gray-100 aspect-[4/3]">
-        <img src={current.src} alt={current.alt || ''} className="w-full h-full object-cover" />
+      <div className="relative rounded-lg overflow-hidden bg-black/10 aspect-[4/3] max-h-[75vh] w-full flex items-center justify-center">
+        <img src={current.src} alt={current.alt || ''} className="max-w-full max-h-full w-auto h-auto" />
         {images.length > 1 && (
           <>
             <button

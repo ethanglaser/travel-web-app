@@ -25,8 +25,8 @@ export default function PostCard({ post, authors = [], href, isExpanded, isLinke
         isLinked ? 'border-indigo-400 ring-2 ring-indigo-500/30' : 'border-slate-800'
       }`}
     >
-      {post.thumbnail_url ? (
-        <img src={post.thumbnail_url} alt={post.title} className={`w-full object-cover ${isExpanded ? 'h-48 md:h-80' : 'h-48'}`} />
+      {isExpanded ? null : post.thumbnail_url ? (
+        <img src={post.thumbnail_url} alt={post.title} className="w-full h-48 object-cover" />
       ) : (
         <div className="w-full h-48 flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900">
           <Compass className="w-10 h-10 text-slate-600" />

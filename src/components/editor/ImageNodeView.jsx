@@ -29,7 +29,7 @@ export default function ImageNodeView({ node, updateAttributes, deleteNode }) {
   return (
     <NodeViewWrapper className="my-3 not-prose">
       <figure ref={wrapperRef} className="relative group mx-auto" style={{ width: width || '100%' }}>
-        <img src={src} alt={alt || ''} className="w-full rounded-lg block" draggable={false} />
+        <img src={src} alt={alt || ''} className="rounded-lg block mx-auto w-auto max-w-full" style={{ maxHeight: '80vh' }} draggable={false} />
         <div
           onPointerDown={startResize}
           className="absolute bottom-1 right-1 w-3.5 h-3.5 bg-white/90 border border-gray-300 rounded-sm cursor-nwse-resize opacity-0 group-hover:opacity-100 transition-opacity"
