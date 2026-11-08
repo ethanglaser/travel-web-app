@@ -7,6 +7,7 @@ import PostCard from '../post/PostCard'
 import SubscribeForm from './SubscribeForm'
 import TravelMap from '../map/TravelMap'
 import { fetchBlogPins } from '../../lib/pins'
+import { postPath } from '../../lib/postPath'
 
 // Renders a blog's published posts, either as a member's own view of their
 // active blog (isOwnerView, reached via /blog, `blog` passed in) or a public
@@ -283,6 +284,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
                     <PostCard
                       post={post}
                       authors={authorsByPost[post.id]}
+                      href={postPath(blog.slug, post)}
                       isExpanded={expandedId === post.id}
                       isLinked={routerLocation.state?.expandPostId === post.id}
                       onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
@@ -330,6 +332,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
                       <PostCard
                         post={post}
                         authors={authorsByPost[post.id]}
+                        href={postPath(blog.slug, post)}
                         isExpanded={expandedId === post.id}
                         isLinked={routerLocation.state?.expandPostId === post.id}
                         onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
@@ -372,6 +375,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
                             <PostCard
                               post={post}
                               authors={authorsByPost[post.id]}
+                              href={postPath(blog.slug, post)}
                               isExpanded={isExpanded}
                               isLinked={isLinked}
                               onToggle={() => setExpandedId(isExpanded ? null : post.id)}

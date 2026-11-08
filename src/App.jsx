@@ -10,6 +10,7 @@ import Feed from './pages/Feed'
 import Profile from './pages/Profile'
 import Blog from './pages/Blog'
 import PublicBlog, { UserBlogRedirect } from './pages/PublicBlog'
+import PostPage from './pages/PostPage'
 import JoinBlog, { PENDING_INVITE_KEY } from './pages/JoinBlog'
 import ConfirmSubscription from './pages/ConfirmSubscription'
 import Unsubscribe from './pages/Unsubscribe'
@@ -52,6 +53,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/b/:slug" element={<PublicBlog />} />
+      <Route path="/b/:slug/:postSlug" element={<PostPage />} />
       <Route path="/u/:username" element={<UserBlogRedirect />} />
       <Route path="/join/:token" element={<JoinBlog />} />
       <Route path="/confirm" element={<ConfirmSubscription />} />

@@ -1,8 +1,23 @@
-import { ChevronDown, ChevronUp, MapPin, MapPinned, Compass } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ChevronDown, ChevronUp, MapPin, MapPinned, Compass, ExternalLink, Link2, Check } from 'lucide-react'
 import PostContent from '../editor/PostContent'
 import HighlightsMap from '../map/HighlightsMap'
 
-export default function PostCard({ post, authors = [], isExpanded, isLinked, onToggle, formatDate, tripDate }) {
+export default function PostCard({ post, authors = [], href, isExpanded, isLinked, onToggle, formatDate, tripDate }) {
+  const [copied, setCopied] = useState(false)
+
+  async function copyLink() {
+    const url = `${window.location.origin}${href}`
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      window.prompt('Copy this link:', url)
+    }
+  }
+
   return (
     <div
       id={`post-${post.id}`}
@@ -53,6 +68,17 @@ export default function PostCard({ post, authors = [], isExpanded, isLinked, onT
 
       {isExpanded && (
         <div className="border-t border-slate-800">
+          {href && (
+            <div className="flex items-center gap-4 px-5 pt-3 text-xs text-slate-400">
+              <Link to={href} className="flex items-center gap-1.5 hover:text-slate-200">
+                <ExternalLink className="w-3.5 h-3.5" /> Open on its own page
+              </Link>
+              <button onClick={copyLink} className="flex items-center gap-1.5 hover:text-slate-200">
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5" />}
+                {copied ? 'Copied' : 'Copy link'}
+              </button>
+            </div>
+          )}
           <PostContent
             content={post.content}
             className="px-5 pb-6 pt-1 prose prose-sm prose-invert max-w-none
