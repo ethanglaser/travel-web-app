@@ -271,6 +271,9 @@ export default function Post() {
     return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
   }
 
+  // Home shows at most 6 pinned posts; count the others so the checkbox can stop at the cap.
+  const pinnedElsewhere = posts.filter(p => p.pinned && p.id !== editingPost?.id).length
+
   return (
     <div className="h-full pb-16 overflow-y-auto">
       <div className="max-w-2xl mx-auto px-4 py-4">
@@ -312,13 +315,14 @@ export default function Post() {
               <input
                 type="checkbox"
                 checked={form.pinned}
+                disabled={!form.pinned && pinnedElsewhere >= 6}
                 onChange={e => setForm(f => ({ ...f, pinned: e.target.checked }))}
                 className="mt-0.5"
               />
               <span>
-                Pin to top of blog
+                Pin to home page
                 <span className="block text-xs text-gray-400">
-                  Shown in a Featured section outside the dated timeline — for things like a trip overview that aren't tied to one date.
+                  Shown as a tile on the blog's home page ({pinnedElsewhere + (form.pinned ? 1 : 0)} of 6 pinned).
                 </span>
               </span>
             </label>

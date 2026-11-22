@@ -841,3 +841,20 @@ create policy "Trips of published posts are viewable" on public.trips for select
   using (exists (select 1 from public.posts p where p.trip_id = trips.id and p.status = 'published'));
 
 commit;
+
+-- ============================
+-- Blog home page (cover photo, intro, pinned tags)
+-- ============================
+-- The blog's landing page shows one cover photo, a short intro (the
+-- existing blogs.bio column), up to 6 pinned tags (each with its own
+-- background photo) and up to 6 pinned posts (posts.pinned, already
+-- present). Pinned tags live in one jsonb array on the blog —
+-- [{ "tag_id": "<uuid>", "image_url": "<url or null>" }, ...] in display
+-- order — so saving them is a single atomic update covered by the existing
+-- "Members update their blog" policy.
+
+alter table public.blogs add column if not exists cover_url text;
+alter table public.blogs add column if not exists pinned_tags jsonb not null default '[]'::jsonb;
+alter table public.blogs drop constraint if exists blogs_pinned_tags_max6;
+alter table public.blogs add constraint blogs_pinned_tags_max6
+  check (jsonb_typeof(pinned_tags) = 'array' and jsonb_array_length(pinned_tags) <= 6);

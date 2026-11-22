@@ -1,11 +1,13 @@
-import { useState, useEffect, useMemo } from 'react'
-import { useNavigate, useLocation, Link } from 'react-router-dom'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { ArrowLeft, UserPlus, Check } from 'lucide-react'
 import PostCard from '../post/PostCard'
 import SubscribeForm from './SubscribeForm'
 import TravelMap from '../map/TravelMap'
+import BlogHome from './BlogHome'
+import HomeEditor from './HomeEditor'
 import { fetchBlogPins } from '../../lib/pins'
 import { postPath } from '../../lib/postPath'
 
@@ -13,17 +15,18 @@ import { postPath } from '../../lib/postPath'
 // active blog (isOwnerView, reached via /blog, `blog` passed in) or a public
 // read-only view for any visitor — logged in or not — reached via /b/:slug.
 export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = false }) {
-  const { session, user, blogs: myBlogs } = useAuth()
+  const { session, user, blogs: myBlogs, refreshBlogs } = useAuth()
   const navigate = useNavigate()
   const routerLocation = useLocation()
+  const [searchParams] = useSearchParams()
+  const scrollRef = useRef(null)
   const [fetchedBlog, setFetchedBlog] = useState(null)
   const [blogLoading, setBlogLoading] = useState(!isOwnerView)
   const [authorsByPost, setAuthorsByPost] = useState({})
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
   const [expandedId, setExpandedId] = useState(null)
-  const [viewMode, setViewMode] = useState('timeline')
-  const [selectedTagId, setSelectedTagId] = useState(null)
+  const [editingHome, setEditingHome] = useState(false)
   const [following, setFollowing] = useState(false)
   const [pins, setPins] = useState([])
   const [pinsLoading, setPinsLoading] = useState(true)
@@ -31,6 +34,18 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
   const blog = isOwnerView ? ownBlog : fetchedBlog
   const blogId = blog?.id
   const isMember = !!blogId && myBlogs.some(b => b.id === blogId)
+
+  // Which tab is showing lives in the URL (?view=timeline|map|tag&tag=<id>) so a
+  // tab or tag list can be linked to and the back button works. Landing here
+  // from a map pin means "open that post", which only exists on the timeline.
+  const viewParam = searchParams.get('view')
+  const selectedTagId = viewParam === 'tag' ? searchParams.get('tag') : null
+  const view = routerLocation.state?.expandPostId
+    ? 'timeline'
+    : viewParam === 'timeline' || viewParam === 'map' || (viewParam === 'tag' && selectedTagId)
+      ? viewParam
+      : 'home'
+  const tabHref = tab => (tab === 'home' ? '?' : `?view=${tab}`)
   useEffect(() => {
     if (isOwnerView) return
     let cancelled = false
@@ -57,16 +72,26 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
     })
   }, [blogId])
 
+  useEffect(() => {
+    scrollRef.current?.scrollTo(0, 0)
+  }, [view, selectedTagId])
+
   // Deep-link from a map pin: auto-expand and scroll to the linked post
   useEffect(() => {
     const expandPostId = routerLocation.state?.expandPostId
     if (!expandPostId || posts.length === 0) return
+    // Pinned posts live on Home, not the timeline, so open them on their own page.
+    const target = posts.find(p => p.id === expandPostId)
+    if (target?.pinned && blog) {
+      navigate(postPath(blog.slug, target), { replace: true })
+      return
+    }
     setExpandedId(expandPostId)
     const timer = setTimeout(() => {
       document.getElementById(`post-${expandPostId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }, 150)
     return () => clearTimeout(timer)
-  }, [routerLocation.state, posts])
+  }, [routerLocation.state, posts, blog, navigate])
 
   useEffect(() => {
     if (!user || !blogId || isMember) return
@@ -141,9 +166,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
     return new Date(iso).getFullYear()
   }
 
-  // Pinned posts (e.g. a trip overview) sit in a Featured section outside the
-  // dated timeline/tags views — everything below groups only the rest.
-  const pinnedPosts = useMemo(() => posts.filter(post => post.pinned), [posts])
+  // Pinned posts are featured on Home instead of appearing in the dated timeline.
   const timelinePosts = useMemo(() => posts.filter(post => !post.pinned), [posts])
 
   // Group posts by year for year separators
@@ -160,18 +183,41 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
   // consistent even as year groups (with their own marker rows) interleave.
   let cardIndex = 0
 
+  // Tags actually in use on published posts (what can be pinned on Home).
   const allTags = useMemo(() => {
     const byId = new Map()
-    timelinePosts.forEach(post => (post.tags ?? []).forEach(tag => byId.set(tag.id, tag)))
+    posts.forEach(post => (post.tags ?? []).forEach(tag => byId.set(tag.id, tag)))
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
-  }, [timelinePosts])
+  }, [posts])
 
+  // Home's pinned tags: the saved order, with each tag's chosen photo or, failing
+  // that, the cover of its newest post that has one.
+  const homeTags = useMemo(() => {
+    const byId = new Map(allTags.map(t => [t.id, t]))
+    return (blog?.pinned_tags ?? [])
+      .filter(pt => byId.has(pt.tag_id))
+      .map(pt => {
+        const fallback = posts.find(p => p.thumbnail_url && p.tags?.some(t => t.id === pt.tag_id))
+        return { ...byId.get(pt.tag_id), image: pt.image_url || fallback?.thumbnail_url || null }
+      })
+  }, [blog?.pinned_tags, allTags, posts])
+
+  const pinnedPosts = useMemo(() => posts.filter(post => post.pinned), [posts])
+
+  const selectedTag = allTags.find(t => t.id === selectedTagId)
   const taggedPosts = useMemo(() => {
     if (!selectedTagId) return []
-    return timelinePosts
+    return posts
       .filter(post => post.tags?.some(tag => tag.id === selectedTagId))
-      .sort((a, b) => a.title.localeCompare(b.title))
-  }, [timelinePosts, selectedTagId])
+      .sort((a, b) => new Date(tripDate(b)) - new Date(tripDate(a)))
+  }, [posts, selectedTagId])
+
+  // Called after the home editor saves: show the new cover/intro/pins right away.
+  async function handleHomeSaved(changes) {
+    setEditingHome(false)
+    if (!isOwnerView) setFetchedBlog(b => ({ ...b, ...changes }))
+    await Promise.all([refreshBlogs(), fetchPosts()])
+  }
 
   if (!blogLoading && !blog) {
     return (
@@ -187,7 +233,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
   const canFollow = !!user && !!blogId && !isMember
 
   return (
-    <div className="h-full pb-16 overflow-y-auto bg-slate-950 text-slate-100">
+    <div ref={scrollRef} className="h-full pb-16 overflow-y-auto bg-slate-950 text-slate-100">
       {/* Header */}
       <div className="sticky top-0 bg-slate-950/90 backdrop-blur border-b border-slate-800 z-20 px-4 py-3 flex items-center gap-3">
         {isOwnerView && (
@@ -202,7 +248,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
           <h1 className="font-bold text-white text-lg leading-tight">
             {blog?.name ?? 'Travel Blog'}
           </h1>
-          <p className="text-xs text-slate-500">{timelinePosts.length} {timelinePosts.length === 1 ? 'trip' : 'trips'}</p>
+          <p className="text-xs text-slate-500">{posts.length} {posts.length === 1 ? 'trip' : 'trips'}</p>
         </div>
         {!isOwnerView && session === null && (
           <button
@@ -230,40 +276,51 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
           )
         )}
         <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-1 shrink-0">
-          <button
-            onClick={() => setViewMode('timeline')}
-            className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
-              viewMode === 'timeline' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Timeline
-          </button>
-          <button
-            onClick={() => setViewMode('tags')}
-            className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
-              viewMode === 'tags' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Tags
-          </button>
-          <button
-            onClick={() => setViewMode('map')}
-            className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
-              viewMode === 'map' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Map
-          </button>
+          {[['home', 'Home'], ['timeline', 'Timeline'], ['map', 'Map']].map(([tab, label]) => {
+            // A tag's post list is a step beyond Home, so Home stays lit there.
+            const active = view === tab || (tab === 'home' && view === 'tag')
+            return (
+              <Link
+                key={tab}
+                to={tabHref(tab)}
+                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                  active ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {label}
+              </Link>
+            )
+          })}
         </div>
       </div>
 
-      {session === null && blogId && (
+      {session === null && blogId && view !== 'home' && (
         <div className="max-w-screen-2xl mx-auto px-4 pt-4">
           <SubscribeForm blogId={blogId} />
         </div>
       )}
 
-      {viewMode === 'map' ? (
+      {view === 'home' ? (
+        <>
+          {blog && !loading && (
+            <BlogHome
+              blog={blog}
+              tags={homeTags}
+              pinnedPosts={pinnedPosts}
+              tagPath={tagId => `?view=tag&tag=${tagId}`}
+              postHref={post => postPath(blog.slug, post)}
+              canEdit={isMember}
+              onEdit={() => setEditingHome(true)}
+            />
+          )}
+          {loading && <div className="text-center py-16 text-slate-500">Loading…</div>}
+          {session === null && blogId && (
+            <div className="max-w-screen-2xl mx-auto px-4 pb-10">
+              <SubscribeForm blogId={blogId} />
+            </div>
+          )}
+        </>
+      ) : view === 'map' ? (
         <div className="h-[70vh]">
           {pinsLoading ? (
             <div className="h-full flex items-center justify-center text-slate-500">Loading map…</div>
@@ -273,57 +330,17 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
             <TravelMap pins={pins} blogPath={isOwnerView ? '/blog' : `/b/${blog?.slug}`} />
           )}
         </div>
-      ) : (
+      ) : view === 'tag' ? (
         <div className="max-w-screen-2xl mx-auto px-4 py-10">
-          {!loading && pinnedPosts.length > 0 && (
-            <div className="mb-12">
-              <p className="text-xs font-semibold tracking-wide text-indigo-400 uppercase mb-3">Featured</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {pinnedPosts.map(post => (
-                  <div key={post.id} className={expandedId === post.id ? 'col-span-full' : ''}>
-                    <PostCard
-                      post={post}
-                      authors={authorsByPost[post.id]}
-                      href={postPath(blog.slug, post)}
-                      isExpanded={expandedId === post.id}
-                      isLinked={routerLocation.state?.expandPostId === post.id}
-                      onToggle={() => setExpandedId(expandedId === post.id ? null : post.id)}
-                      formatDate={formatDate}
-                      tripDate={tripDate}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <Link to="?" className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 mb-4">
+            <ArrowLeft className="w-3.5 h-3.5" /> Home
+          </Link>
           {loading ? (
             <div className="text-center py-16 text-slate-500">Loading…</div>
-          ) : timelinePosts.length === 0 ? (
-            <div className="text-center py-16 text-slate-500">
-              <p className="text-lg mb-2">{pinnedPosts.length > 0 ? 'No dated trips yet' : 'No posts yet'}</p>
-              {isOwnerView && <p className="text-sm">Head to the Post tab to write your first story.</p>}
-            </div>
-          ) : viewMode === 'tags' ? (
-            <div>
-              <div className="flex flex-wrap gap-2 mb-8">
-                {allTags.map(tag => (
-                  <button
-                    key={tag.id}
-                    onClick={() => setSelectedTagId(tag.id === selectedTagId ? null : tag.id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                      tag.id === selectedTagId
-                        ? 'bg-indigo-600 border-indigo-600 text-white'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-indigo-500/50 hover:text-slate-200'
-                    }`}
-                  >
-                    {tag.name}
-                  </button>
-                ))}
-              </div>
-
-              {!selectedTagId ? (
-                <div className="text-center py-16 text-slate-500">Select a tag above to see trips.</div>
-              ) : taggedPosts.length === 0 ? (
+          ) : (
+            <>
+              <h2 className="text-2xl font-bold text-white mb-6">{selectedTag?.name ?? 'Tag'}</h2>
+              {taggedPosts.length === 0 ? (
                 <div className="text-center py-16 text-slate-500">No trips tagged with this yet.</div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -343,6 +360,17 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
                   ))}
                 </div>
               )}
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="max-w-screen-2xl mx-auto px-4 py-10">
+          {loading ? (
+            <div className="text-center py-16 text-slate-500">Loading…</div>
+          ) : timelinePosts.length === 0 ? (
+            <div className="text-center py-16 text-slate-500">
+              <p className="text-lg mb-2">{posts.length > 0 ? 'No dated trips yet' : 'No posts yet'}</p>
+              {isOwnerView && <p className="text-sm">Head to the Post tab to write your first story.</p>}
             </div>
           ) : (
             <div className="relative">
@@ -392,6 +420,16 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
             </div>
           )}
         </div>
+      )}
+
+      {editingHome && blog && (
+        <HomeEditor
+          blog={blog}
+          posts={posts}
+          tags={allTags}
+          onClose={() => setEditingHome(false)}
+          onSaved={handleHomeSaved}
+        />
       )}
 
       {/* Public readers get a quiet pointer to the full site; members see their own app instead. */}
