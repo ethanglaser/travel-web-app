@@ -72,7 +72,7 @@ export default function SlideshowNodeView({ node, updateAttributes, deleteNode }
     <NodeViewWrapper className="my-3">
       <div className="border border-gray-200 rounded-lg p-3 bg-gray-50 not-prose">
         <div ref={slideRef} className="relative group/resize mx-auto" style={{ width }}>
-          <Slideshow images={images} width="100%" editable onCaptionChange={handleCaptionChange} />
+          <Slideshow images={images} width="100%" editable onCaptionChange={handleCaptionChange} onRemoveImage={removeImage} />
           <div
             onPointerDown={startResize}
             className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-white border border-gray-300 rounded-sm cursor-nwse-resize opacity-0 group-hover/resize:opacity-100 transition-opacity"
@@ -104,7 +104,7 @@ export default function SlideshowNodeView({ node, updateAttributes, deleteNode }
             >
               <ImagePlus className="w-3.5 h-3.5" /> {uploading ? 'Uploading…' : 'Add photos'}
             </button>
-            <button type="button" onClick={deleteNode} className="text-gray-400 hover:text-red-500" title="Delete slideshow">
+            <button type="button" onClick={() => { if (images.length < 2 || window.confirm(`Delete the whole slideshow (${images.length} photos)?`)) deleteNode() }} className="text-gray-400 hover:text-red-500" title="Delete entire slideshow">
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>

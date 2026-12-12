@@ -67,7 +67,10 @@ function renderNode(node, key) {
   }
 }
 
+// Keep text at a readable line length while images/slideshows/maps can still go wider.
+const READABLE = '[&>:is(p,h1,h2,h3,h4,ul,ol,blockquote,hr)]:max-w-[65ch] [&>:is(p,h1,h2,h3,h4,ul,ol,blockquote,hr)]:mx-auto'
+
 export default function PostContent({ content, className = '', emptyMessage = 'No content.', emptyClassName = 'italic text-gray-400' }) {
   if (!content) return <p className={emptyClassName}>{emptyMessage}</p>
-  return <div className={className}>{renderNode(content, 'root')}</div>
+  return <div className={`${READABLE} ${className}`}>{renderNode(content, 'root')}</div>
 }

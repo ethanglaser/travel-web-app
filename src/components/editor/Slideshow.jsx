@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 
-export default function Slideshow({ images, width, editable = false, onCaptionChange }) {
+export default function Slideshow({ images, width, editable = false, onCaptionChange, onRemoveImage }) {
   const [index, setIndex] = useState(0)
   if (!images || images.length === 0) return null
 
@@ -14,6 +14,17 @@ export default function Slideshow({ images, width, editable = false, onCaptionCh
     <div className="not-prose mx-auto my-3" style={{ width: width || '100%', minWidth: 160 }}>
       <div className="relative rounded-lg overflow-hidden bg-black/10 aspect-[4/3] max-h-[75vh] w-full flex items-center justify-center">
         <img src={current.src} alt={current.alt || ''} className="max-w-full max-h-full w-auto h-auto" />
+        {editable && onRemoveImage && (
+          <button
+            type="button"
+            onClick={() => onRemoveImage(clamped)}
+            aria-label="Remove this photo from the slideshow"
+            title="Remove this photo"
+            className="absolute right-1.5 top-1.5 p-1.5 bg-black/50 text-white rounded-full hover:bg-red-600 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
         {images.length > 1 && (
           <>
             <button
