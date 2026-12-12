@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { postPath, postIdFromSlug } from '../lib/postPath'
 import PostContent from '../components/editor/PostContent'
 import { themeStyle } from '../lib/theme'
+import Comments from '../components/post/Comments'
 import HighlightsMap from '../components/map/HighlightsMap'
 
 // A single published post on its own page, reached via /b/:slug/:postSlug —
@@ -136,6 +137,10 @@ export default function PostPage() {
             <HighlightsMap highlights={post.highlights} />
           </div>
         )}
+
+        <div className="mt-10 max-w-[65ch] mx-auto [&>section]:px-0">
+          <Comments postId={post.id} blogId={post.blog_id} />
+        </div>
       </article>
 
       <footer className="border-t border-slate-900 py-8 text-center text-xs text-slate-600">

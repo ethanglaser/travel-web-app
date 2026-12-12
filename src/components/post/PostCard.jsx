@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, ChevronUp, MapPin, MapPinned, Compass, ExternalLink, Link2, Check } from 'lucide-react'
 import PostContent from '../editor/PostContent'
+import Comments from './Comments'
 import HighlightsMap from '../map/HighlightsMap'
 
 export default function PostCard({ post, authors = [], href, isExpanded, isLinked, onToggle, formatDate, tripDate }) {
@@ -100,6 +101,7 @@ export default function PostCard({ post, authors = [], href, isExpanded, isLinke
               <HighlightsMap highlights={post.highlights} />
             </div>
           )}
+          <Comments postId={post.id} blogId={post.blog_id} />
         </div>
       )}
     </div>

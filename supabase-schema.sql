@@ -863,3 +863,26 @@ alter table public.blogs add constraint blogs_pinned_tags_max6
 -- Blog look & feel (colors, fonts, light/dark). Shape: {preset, accent?, font?, mode?}.
 -- Existing "Members update their blog" policy already covers writing it.
 alter table public.blogs add column if not exists theme jsonb;
+
+-- Post comments: anyone can read comments on published posts; logged-in users
+-- can comment; a commenter can delete their own, and blog members can delete
+-- any comment on their blog's posts (moderation).
+create table if not exists public.post_comments (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid references public.posts(id) on delete cascade not null,
+  user_id uuid references auth.users(id) on delete cascade not null default auth.uid(),
+  body text not null check (char_length(btrim(body)) between 1 and 2000),
+  created_at timestamptz default now()
+);
+create index if not exists post_comments_post_idx on public.post_comments (post_id, created_at);
+alter table public.post_comments enable row level security;
+
+drop policy if exists "Comments on published posts are public" on public.post_comments;
+create policy "Comments on published posts are public" on public.post_comments for select
+  using (exists (select 1 from public.posts p where p.id = post_id and (p.status = 'published' or public.is_blog_member(p.blog_id))));
+drop policy if exists "Signed-in users comment on published posts" on public.post_comments;
+create policy "Signed-in users comment on published posts" on public.post_comments for insert
+  with check (auth.uid() = user_id and exists (select 1 from public.posts p where p.id = post_id and p.status = 'published'));
+drop policy if exists "Delete own or moderate blog comments" on public.post_comments;
+create policy "Delete own or moderate blog comments" on public.post_comments for delete
+  using (auth.uid() = user_id or exists (select 1 from public.posts p where p.id = post_id and public.is_blog_member(p.blog_id)));
