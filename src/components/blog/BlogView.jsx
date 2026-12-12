@@ -10,6 +10,7 @@ import BlogHome from './BlogHome'
 import HomeEditor from './HomeEditor'
 import { fetchBlogPins } from '../../lib/pins'
 import { postPath } from '../../lib/postPath'
+import { themeStyle } from '../../lib/theme'
 
 // Renders a blog's published posts, either as a member's own view of their
 // active blog (isOwnerView, reached via /blog, `blog` passed in) or a public
@@ -233,7 +234,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
   const canFollow = !!user && !!blogId && !isMember
 
   return (
-    <div ref={scrollRef} className="h-full pb-16 overflow-y-auto bg-slate-950 text-slate-100">
+    <div ref={scrollRef} className="blog-theme h-full pb-16 overflow-y-auto bg-slate-950 text-slate-100" style={themeStyle(blog?.theme)}>
       {/* Header */}
       <div className="sticky top-0 bg-slate-950/90 backdrop-blur border-b border-slate-800 z-20 px-4 py-3 flex items-center gap-3">
         {isOwnerView && (
@@ -245,7 +246,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
           </button>
         )}
         <div className="flex-1 min-w-0">
-          <h1 className="font-bold text-white text-lg leading-tight">
+          <h1 className="font-bold text-slate-50 text-lg leading-tight">
             {blog?.name ?? 'Travel Blog'}
           </h1>
           <p className="text-xs text-slate-500">{posts.length} {posts.length === 1 ? 'trip' : 'trips'}</p>
@@ -339,7 +340,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
             <div className="text-center py-16 text-slate-500">Loading…</div>
           ) : (
             <>
-              <h2 className="text-2xl font-bold text-white mb-6">{selectedTag?.name ?? 'Tag'}</h2>
+              <h2 className="text-2xl font-bold text-slate-50 mb-6">{selectedTag?.name ?? 'Tag'}</h2>
               {taggedPosts.length === 0 ? (
                 <div className="text-center py-16 text-slate-500">No trips tagged with this yet.</div>
               ) : (

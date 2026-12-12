@@ -858,3 +858,8 @@ alter table public.blogs add column if not exists pinned_tags jsonb not null def
 alter table public.blogs drop constraint if exists blogs_pinned_tags_max6;
 alter table public.blogs add constraint blogs_pinned_tags_max6
   check (jsonb_typeof(pinned_tags) = 'array' and jsonb_array_length(pinned_tags) <= 6);
+
+
+-- Blog look & feel (colors, fonts, light/dark). Shape: {preset, accent?, font?, mode?}.
+-- Existing "Members update their blog" policy already covers writing it.
+alter table public.blogs add column if not exists theme jsonb;

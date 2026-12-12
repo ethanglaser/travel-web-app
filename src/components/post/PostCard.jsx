@@ -42,7 +42,7 @@ export default function PostCard({ post, authors = [], href, isExpanded, isLinke
         onClick={onToggle}
       >
         <div className="flex-1 min-w-0">
-          <p className="font-semibold text-white text-lg truncate">{post.title}</p>
+          <p className="font-semibold text-slate-50 text-lg truncate">{post.title}</p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1.5">
             <span className="text-xs text-slate-500">{formatDate(tripDate(post))}</span>
             {authors.length > 0 && (
@@ -85,7 +85,7 @@ export default function PostCard({ post, authors = [], href, isExpanded, isLinke
           )}
           <PostContent
             content={post.content}
-            className="px-5 pb-6 pt-1 prose prose-sm prose-invert max-w-none
+            className="px-5 pb-6 pt-1 prose prose-sm max-w-none
               [&_img]:rounded-lg [&_img]:max-w-full
               [&_a]:text-indigo-400 [&_a]:underline
               [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-500/40 [&_blockquote]:pl-3 [&_blockquote]:text-slate-400

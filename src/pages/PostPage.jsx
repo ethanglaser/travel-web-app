@@ -4,6 +4,7 @@ import { ArrowLeft, MapPin, MapPinned, Link2, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { postPath, postIdFromSlug } from '../lib/postPath'
 import PostContent from '../components/editor/PostContent'
+import { themeStyle } from '../lib/theme'
 import HighlightsMap from '../components/map/HighlightsMap'
 
 // A single published post on its own page, reached via /b/:slug/:postSlug —
@@ -21,7 +22,7 @@ export default function PostPage() {
     ;(async () => {
       const { data: post } = await supabase
         .from('posts')
-        .select('*, blogs(name, slug), locations(name, date), highlights(*), post_tags(tags(id, name)), post_authors(user_id)')
+        .select('*, blogs(name, slug, theme), locations(name, date), highlights(*), post_tags(tags(id, name)), post_authors(user_id)')
         .eq('id', postId)
         .eq('status', 'published')
         .maybeSingle()
@@ -74,11 +75,11 @@ export default function PostPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto bg-slate-950 text-slate-100">
+    <div className="blog-theme h-full overflow-y-auto bg-slate-950 text-slate-100" style={themeStyle(post.blogs.theme)}>
       <div className="sticky top-0 bg-slate-950/90 backdrop-blur border-b border-slate-800 z-20 px-4 py-3 flex items-center gap-3">
         <Link
           to={`/b/${post.blogs.slug}`}
-          className="flex items-center gap-2 text-sm text-slate-300 hover:text-white min-w-0"
+          className="flex items-center gap-2 text-sm text-slate-300 hover:text-slate-50 min-w-0"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" />
           <span className="truncate">{post.blogs.name}</span>
@@ -97,7 +98,7 @@ export default function PostPage() {
           <img src={post.thumbnail_url} alt={post.title} className="block mx-auto w-auto max-w-full rounded-2xl mb-6" style={{ maxHeight: '70vh' }} />
         )}
 
-        <h1 className="text-3xl md:text-4xl font-bold text-white">{post.title}</h1>
+        <h1 className="text-3xl md:text-4xl font-bold text-slate-50">{post.title}</h1>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-sm text-slate-400">
           <span>{when}</span>
           {authors.length > 0 && <span>by {authors.map(a => `@${a}`).join(' & ')}</span>}
@@ -119,7 +120,7 @@ export default function PostPage() {
 
         <PostContent
           content={post.content}
-          className="mt-8 prose prose-invert max-w-none
+          className="mt-8 prose max-w-none
             [&_img]:rounded-lg [&_img]:max-w-full
             [&_a]:text-indigo-400 [&_a]:underline
             [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-500/40 [&_blockquote]:pl-3 [&_blockquote]:text-slate-400

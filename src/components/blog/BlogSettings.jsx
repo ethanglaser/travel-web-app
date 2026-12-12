@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { Link } from 'react-router-dom'
+import ThemePicker from './ThemePicker'
 import { Link2, Copy, Check, X, Plus, LogOut, ExternalLink } from 'lucide-react'
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}$/
@@ -202,6 +203,8 @@ function BlogCard({ blog, canLeave }) {
           </button>
         )}
       </div>
+
+      <ThemePicker key={JSON.stringify(blog.theme ?? null)} blog={blog} />
 
       <div>
         <p className="text-xs font-medium text-gray-600 mb-1.5">Who can write on this blog</p>
