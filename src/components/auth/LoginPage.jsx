@@ -71,17 +71,19 @@ export default function LoginPage() {
         ) : (
           <form onSubmit={verifyOtp} className="space-y-4">
             <p className="text-gray-600 text-sm text-center">
-              We sent a 6-digit code to <strong>{email}</strong>
+              We sent a code to <strong>{email}</strong>
             </p>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Access code</label>
               <input
                 type="text"
                 value={code}
-                onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 required
-                placeholder="123456"
-                maxLength={6}
+                placeholder="12345678"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={10}
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-center text-2xl tracking-widest font-mono"
               />
             </div>
