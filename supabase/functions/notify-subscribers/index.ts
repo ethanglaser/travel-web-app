@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
 
     const { data: blog } = await admin
       .from("blogs")
-      .select("name, slug")
+      .select("name, slug, custom_domain")
       .eq("id", record.blog_id)
       .maybeSingle();
     if (!blog) return new Response("ok", { status: 200 });
@@ -72,7 +72,9 @@ Deno.serve(async (req) => {
     const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
     const siteUrl = Deno.env.get("SITE_URL") ?? "http://localhost:5173";
     const from = Deno.env.get("RESEND_FROM_EMAIL") ?? "Globe Spinners <onboarding@resend.dev>";
-    const blogUrl = `${siteUrl}/b/${blog.slug}`;
+    // A blog on its own domain links readers there; everyone else uses /b/<slug>.
+    const baseUrl = blog.custom_domain ? `https://${blog.custom_domain}` : siteUrl;
+    const blogUrl = blog.custom_domain ? baseUrl : `${siteUrl}/b/${blog.slug}`;
 
     // Someone who both subscribed by email and follows with an account gets a
     // single email (the follower one, controlled from their Profile page).
@@ -88,7 +90,7 @@ Deno.serve(async (req) => {
         subject: `${blog.name} posted: ${record.title}`,
         html: `<p><a href="${blogUrl}">${blog.name}</a> just published a new post: <strong>${record.title}</strong>.</p>
 <p><a href="${blogUrl}">Read it here</a></p>
-<p style="color:#888;font-size:12px"><a href="${siteUrl}/unsubscribe?token=${sub.unsubscribe_token}">Unsubscribe</a></p>`,
+<p style="color:#888;font-size:12px"><a href="${baseUrl}/unsubscribe?token=${sub.unsubscribe_token}">Unsubscribe</a></p>`,
       });
     }
 

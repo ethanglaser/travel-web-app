@@ -886,3 +886,13 @@ create policy "Signed-in users comment on published posts" on public.post_commen
 drop policy if exists "Delete own or moderate blog comments" on public.post_comments;
 create policy "Delete own or moderate blog comments" on public.post_comments for delete
   using (auth.uid() = user_id or exists (select 1 from public.posts p where p.id = post_id and public.is_blog_member(p.blog_id)));
+
+-- A blog served from its own domain. Store the bare domain (no www, no scheme),
+-- e.g. 'globespinners.com'. Set by the platform owner after the DNS and Vercel
+-- domain are configured. Then: update public.blogs set custom_domain =
+-- 'globespinners.com' where slug = 'globespinners';
+alter table public.blogs add column if not exists custom_domain text;
+alter table public.blogs drop constraint if exists blogs_custom_domain_format;
+alter table public.blogs add constraint blogs_custom_domain_format
+  check (custom_domain is null or (custom_domain = lower(custom_domain) and custom_domain ~ '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$' and custom_domain not like 'www.%'));
+create unique index if not exists blogs_custom_domain_key on public.blogs (custom_domain) where custom_domain is not null;

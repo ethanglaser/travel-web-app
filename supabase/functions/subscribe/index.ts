@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
 
     const { data: blog } = await admin
       .from("blogs")
-      .select("name")
+      .select("name, custom_domain")
       .eq("id", blog_id)
       .maybeSingle();
     if (!blog) return json({ error: "Unknown blog" }, 404);
@@ -65,7 +65,9 @@ Deno.serve(async (req) => {
 
     if (!row.confirmed) {
       const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
-      const siteUrl = Deno.env.get("SITE_URL") ?? "http://localhost:5173";
+      const siteUrl = blog.custom_domain
+        ? `https://${blog.custom_domain}`
+        : (Deno.env.get("SITE_URL") ?? "http://localhost:5173");
       await resend.emails.send({
         from: Deno.env.get("RESEND_FROM_EMAIL") ?? "Globe Spinners <onboarding@resend.dev>",
         to: email,

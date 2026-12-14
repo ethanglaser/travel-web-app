@@ -1,3 +1,5 @@
+import { blogHome } from './customDomain'
+
 // A post's permanent address: /b/<blog>/<title-words>-<post id>.
 // The post is looked up by the id on the end, so the link keeps working even
 // if the title (or the rest of the address) is edited later.
@@ -9,7 +11,10 @@ function slugify(text) {
 
 export function postPath(blogSlug, post) {
   const words = slugify(post.title)
-  return `/b/${blogSlug}/${words ? `${words}-` : ''}${post.id}`
+  const leaf = `${words ? `${words}-` : ''}${post.id}`
+  // On a blog's own domain its posts sit at the root: globespinners.com/<leaf>.
+  const home = blogHome(blogSlug)
+  return home === '/' ? `/${leaf}` : `${home}/${leaf}`
 }
 
 export function postIdFromSlug(postSlug) {

@@ -11,6 +11,7 @@ import HomeEditor from './HomeEditor'
 import { fetchBlogPins } from '../../lib/pins'
 import { postPath } from '../../lib/postPath'
 import { themeStyle } from '../../lib/theme'
+import { blogHome } from '../../lib/customDomain'
 
 // Renders a blog's published posts, either as a member's own view of their
 // active blog (isOwnerView, reached via /blog, `blog` passed in) or a public
@@ -328,7 +329,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
           ) : pins.length === 0 ? (
             <div className="h-full flex items-center justify-center text-slate-500">No places pinned yet</div>
           ) : (
-            <TravelMap pins={pins} blogPath={isOwnerView ? '/blog' : `/b/${blog?.slug}`} />
+            <TravelMap pins={pins} blogPath={isOwnerView ? '/blog' : blogHome(blog?.slug)} />
           )}
         </div>
       ) : view === 'tag' ? (

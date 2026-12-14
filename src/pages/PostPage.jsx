@@ -3,6 +3,7 @@ import { useParams, Link, Navigate, useLocation } from 'react-router-dom'
 import { ArrowLeft, MapPin, MapPinned, Link2, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { postPath, postIdFromSlug } from '../lib/postPath'
+import { blogHome } from '../lib/customDomain'
 import PostContent from '../components/editor/PostContent'
 import { themeStyle } from '../lib/theme'
 import Comments from '../components/post/Comments'
@@ -79,7 +80,7 @@ export default function PostPage() {
     <div className="blog-theme h-full overflow-y-auto bg-slate-950 text-slate-100" style={themeStyle(post.blogs.theme)}>
       <div className="sticky top-0 bg-slate-950/90 backdrop-blur border-b border-slate-800 z-20 px-4 py-3 flex items-center gap-3">
         <Link
-          to={`/b/${post.blogs.slug}`}
+          to={blogHome(post.blogs.slug)}
           className="flex items-center gap-2 text-sm text-slate-300 hover:text-slate-50 min-w-0"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" />
