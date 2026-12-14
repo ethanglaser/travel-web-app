@@ -6,6 +6,11 @@ import { supabase } from './supabase'
 
 const PLATFORM_HOSTS = ['spin-the-globe.com', 'localhost', '127.0.0.1']
 
+// The platform's public face, used for "Created on …" footers and for sending
+// people from a blog's own domain to the editing pages.
+export const PLATFORM_ORIGIN = 'https://www.spin-the-globe.com'
+export const PLATFORM_DOMAIN = 'spin-the-globe.com'
+
 export function normalizeHost(host) {
   return host.toLowerCase().replace(/^www\./, '')
 }

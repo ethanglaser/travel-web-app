@@ -12,6 +12,7 @@ import { fetchBlogPins } from '../../lib/pins'
 import { postPath } from '../../lib/postPath'
 import { themeStyle } from '../../lib/theme'
 import { blogHome } from '../../lib/customDomain'
+import PlatformFooter from './PlatformFooter'
 
 // Renders a blog's published posts, either as a member's own view of their
 // active blog (isOwnerView, reached via /blog, `blog` passed in) or a public
@@ -444,12 +445,7 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
 
       {/* Public readers get a quiet pointer to the full site; members see their own app instead. */}
       {!isOwnerView && (
-        <footer className="border-t border-slate-900 py-8 text-center text-xs text-slate-600">
-          Created on{' '}
-          <Link to="/login" className="text-slate-400 hover:text-slate-200 underline underline-offset-2">
-            {window.location.host}
-          </Link>
-        </footer>
+        <PlatformFooter />
       )}
     </div>
   )

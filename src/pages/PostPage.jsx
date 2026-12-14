@@ -4,6 +4,7 @@ import { ArrowLeft, MapPin, MapPinned, Link2, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { postPath, postIdFromSlug } from '../lib/postPath'
 import { blogHome } from '../lib/customDomain'
+import PlatformFooter from '../components/blog/PlatformFooter'
 import PostContent from '../components/editor/PostContent'
 import { themeStyle } from '../lib/theme'
 import Comments from '../components/post/Comments'
@@ -151,12 +152,7 @@ export default function PostPage() {
         </div>
       </article>
 
-      <footer className="border-t border-slate-900 py-8 text-center text-xs text-slate-600">
-        Created on{' '}
-        <Link to="/login" className="text-slate-400 hover:text-slate-200 underline underline-offset-2">
-          {window.location.host}
-        </Link>
-      </footer>
+      <PlatformFooter />
     </div>
   )
 }

@@ -16,7 +16,7 @@ import JoinBlog, { PENDING_INVITE_KEY } from './pages/JoinBlog'
 import ConfirmSubscription from './pages/ConfirmSubscription'
 import Unsubscribe from './pages/Unsubscribe'
 import BlogView from './components/blog/BlogView'
-import { resolveCustomDomainBlog, isPlatformHost } from './lib/customDomain'
+import { resolveCustomDomainBlog, isPlatformHost, PLATFORM_ORIGIN } from './lib/customDomain'
 
 // When logged out, '/' shows this site's own public blog instead of a login
 // wall. Prefer VITE_OWNER_BLOG_SLUG; VITE_OWNER_USERNAME still works (it's
@@ -50,7 +50,6 @@ function AuthenticatedApp() {
 
 // Editing pages live only on the platform. A blog's own domain is read-only
 // (plus login, so readers can comment), so these paths send people over there.
-const PLATFORM_ORIGIN = 'https://www.spin-the-globe.com'
 const APP_PATHS = ['/post', '/plan', '/feed', '/profile', '/blog']
 
 function GoToPlatform() {
