@@ -33,8 +33,8 @@ export default function ConfirmSubscription() {
             <p className="text-sm text-slate-500">This confirmation link may have already been used.</p>
           </>
         )}
-        <Link to="/login" className="inline-block mt-6 text-sm text-indigo-300 hover:text-indigo-200">
-          Go to Globe Spinners →
+        <Link to="/" className="inline-block mt-6 text-sm text-indigo-300 hover:text-indigo-200">
+          Back to the site →
         </Link>
       </div>
     </div>

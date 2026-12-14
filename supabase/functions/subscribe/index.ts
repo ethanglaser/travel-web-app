@@ -23,6 +23,16 @@ function json(body: unknown, status = 200) {
   });
 }
 
+// "<Blog name> via Spin the Globe <address>": the address comes from the
+// RESEND_FROM_EMAIL secret; the display name is the blog's, so subscribers can
+// tell which blog an email is from. Characters that break a From header are dropped.
+function senderFor(blogName: string): string {
+  const configured = Deno.env.get("RESEND_FROM_EMAIL") ?? "Spin the Globe <onboarding@resend.dev>";
+  const address = configured.match(/<([^>]+)>/)?.[1] ?? configured;
+  const name = blogName.replace(/[<>"\\,;@]/g, "").trim();
+  return `${name ? `${name} via ` : ""}Spin the Globe <${address}>`;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -69,7 +79,7 @@ Deno.serve(async (req) => {
         ? `https://${blog.custom_domain}`
         : (Deno.env.get("SITE_URL") ?? "http://localhost:5173");
       await resend.emails.send({
-        from: Deno.env.get("RESEND_FROM_EMAIL") ?? "Globe Spinners <onboarding@resend.dev>",
+        from: senderFor(blog.name),
         to: email,
         subject: `Confirm your subscription to ${blog.name}`,
         html: `<p>Click below to confirm you'd like to be emailed when ${blog.name} publishes a new post.</p>

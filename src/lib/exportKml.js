@@ -2,7 +2,7 @@ function escapeXml(str) {
   return String(str).replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]))
 }
 
-export function highlightsToKml(highlights, name = 'Globe Spinners pins') {
+export function highlightsToKml(highlights, name = 'Spin the Globe pins') {
   const placemarks = highlights
     .filter(h => h.kind !== 'divider' && h.latitude != null && h.longitude != null)
     .map(h => `  <Placemark>
@@ -21,7 +21,7 @@ ${placemarks}
 </kml>`
 }
 
-export function downloadKml(highlights, name = 'Globe Spinners pins') {
+export function downloadKml(highlights, name = 'Spin the Globe pins') {
   const kml = highlightsToKml(highlights, name)
   const blob = new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' })
   const url = URL.createObjectURL(blob)

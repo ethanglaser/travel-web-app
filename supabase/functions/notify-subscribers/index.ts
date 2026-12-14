@@ -17,6 +17,16 @@
 import { Resend } from "npm:resend";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// "<Blog name> via Spin the Globe <address>": the address comes from the
+// RESEND_FROM_EMAIL secret; the display name is the blog's, so subscribers can
+// tell which blog an email is from. Characters that break a From header are dropped.
+function senderFor(blogName: string): string {
+  const configured = Deno.env.get("RESEND_FROM_EMAIL") ?? "Spin the Globe <onboarding@resend.dev>";
+  const address = configured.match(/<([^>]+)>/)?.[1] ?? configured;
+  const name = blogName.replace(/[<>"\\,;@]/g, "").trim();
+  return `${name ? `${name} via ` : ""}Spin the Globe <${address}>`;
+}
+
 Deno.serve(async (req) => {
   try {
     const secret = req.headers.get("x-webhook-secret");
@@ -71,7 +81,7 @@ Deno.serve(async (req) => {
 
     const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
     const siteUrl = Deno.env.get("SITE_URL") ?? "http://localhost:5173";
-    const from = Deno.env.get("RESEND_FROM_EMAIL") ?? "Globe Spinners <onboarding@resend.dev>";
+    const from = senderFor(blog.name);
     // A blog on its own domain links readers there; everyone else uses /b/<slug>.
     const baseUrl = blog.custom_domain ? `https://${blog.custom_domain}` : siteUrl;
     const blogUrl = blog.custom_domain ? baseUrl : `${siteUrl}/b/${blog.slug}`;

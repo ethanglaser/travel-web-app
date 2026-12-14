@@ -41,6 +41,13 @@ export default function PostPage() {
 
   const { loading, post, authors } = state
 
+  useEffect(() => {
+    if (!post?.title) return
+    const previous = document.title
+    document.title = `${post.title} · ${post.blogs?.name ?? ''}`.replace(/ · $/, '')
+    return () => { document.title = previous }
+  }, [post?.title, post?.blogs?.name])
+
   if (loading && postId) {
     return <div className="h-full flex items-center justify-center bg-slate-950 text-slate-500">Loading…</div>
   }

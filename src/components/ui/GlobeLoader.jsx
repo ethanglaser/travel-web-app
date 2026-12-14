@@ -44,7 +44,7 @@ export default function GlobeLoader() {
         <circle cx="50" cy="50" r="46" fill="none" stroke="#a5b4fc" strokeOpacity="0.35" strokeWidth="1" />
       </svg>
 
-      <h1 className="text-white text-2xl font-bold tracking-wide">Globe Spinners</h1>
+      <h1 className="text-white text-2xl font-bold tracking-wide">Spin the Globe</h1>
       <p className="text-indigo-300 text-sm mt-2">Loading your world…</p>
     </div>
   )

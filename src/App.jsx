@@ -48,9 +48,16 @@ function AuthenticatedApp() {
   )
 }
 
-// Members' editing pages. On a blog's own domain these sit next to the public
-// blog, so they are told apart from post addresses (/<title>-<id>) by prefix.
+// Editing pages live only on the platform. A blog's own domain is read-only
+// (plus login, so readers can comment), so these paths send people over there.
+const PLATFORM_ORIGIN = 'https://www.spin-the-globe.com'
 const APP_PATHS = ['/post', '/plan', '/feed', '/profile', '/blog']
+
+function GoToPlatform() {
+  const { pathname, search } = useLocation()
+  useEffect(() => { window.location.replace(`${PLATFORM_ORIGIN}${pathname}${search}`) }, [pathname, search])
+  return <GlobeLoader />
+}
 
 // A blog served from its own domain: "/" is the blog, "/<post>" is a post, and
 // the usual shared routes (login, invites, subscription links) keep working.
@@ -61,7 +68,7 @@ function CustomDomainRoutes({ blog }) {
   if (session === undefined) return <GlobeLoader />
 
   if (APP_PATHS.some(p => pathname === p || pathname.startsWith(`${p}/`))) {
-    return session ? <AuthenticatedApp /> : <Navigate to="/login" replace />
+    return <GoToPlatform />
   }
 
   return (

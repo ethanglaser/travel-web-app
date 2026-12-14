@@ -37,6 +37,14 @@ export default function BlogView({ blog: ownBlog = null, slug, isOwnerView = fal
   const blogId = blog?.id
   const isMember = !!blogId && myBlogs.some(b => b.id === blogId)
 
+  // Tab title: the blog's own name rather than the platform's.
+  useEffect(() => {
+    if (!blog?.name) return
+    const previous = document.title
+    document.title = blog.name
+    return () => { document.title = previous }
+  }, [blog?.name])
+
   // Which tab is showing lives in the URL (?view=timeline|map|tag&tag=<id>) so a
   // tab or tag list can be linked to and the back button works. Landing here
   // from a map pin means "open that post", which only exists on the timeline.
