@@ -16,6 +16,8 @@ import JoinBlog, { PENDING_INVITE_KEY } from './pages/JoinBlog'
 import ConfirmSubscription from './pages/ConfirmSubscription'
 import Unsubscribe from './pages/Unsubscribe'
 import BlogView from './components/blog/BlogView'
+import Walkthrough from './components/onboarding/Walkthrough'
+import { supabase } from './lib/supabase'
 import { resolveCustomDomainBlog, isPlatformHost, PLATFORM_ORIGIN } from './lib/customDomain'
 
 // When logged out, '/' shows this site's own public blog instead of a login
@@ -32,6 +34,16 @@ function pendingInviteToken() {
 }
 
 function AuthenticatedApp() {
+  const { user, profile, setProfile } = useAuth()
+  // walkthrough_done is false only for accounts created after the tour shipped
+  // (existing accounts were marked done by the migration).
+  const showTour = profile?.walkthrough_done === false
+
+  async function finishTour() {
+    setProfile(p => ({ ...p, walkthrough_done: true }))
+    await supabase.from('profiles').update({ walkthrough_done: true }).eq('id', user.id)
+  }
+
   return (
     <div className="h-full flex flex-col bg-gray-50">
       <Routes>
@@ -44,6 +56,7 @@ function AuthenticatedApp() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <NavBar />
+      {showTour && <Walkthrough onClose={finishTour} />}
     </div>
   )
 }

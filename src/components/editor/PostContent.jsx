@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import Slideshow from './Slideshow'
 import HighlightsMap from '../map/HighlightsMap'
+import SubscribeForm from '../blog/SubscribeForm'
 
 function renderInline(node) {
   let el = node.text ?? ''
@@ -18,10 +19,10 @@ function renderInline(node) {
   return el
 }
 
-function renderNode(node, key) {
+function renderNode(node, key, blogId) {
   if (!node) return null
   const kids = (node.content || []).map((child, i) =>
-    child.type === 'text' ? <Fragment key={i}>{renderInline(child)}</Fragment> : renderNode(child, i)
+    child.type === 'text' ? <Fragment key={i}>{renderInline(child)}</Fragment> : renderNode(child, i, blogId)
   )
 
   switch (node.type) {
@@ -62,6 +63,13 @@ function renderNode(node, key) {
           <HighlightsMap highlights={node.attrs?.pins || []} />
         </div>
       )
+    case 'subscribe':
+      // Needs to know which blog to subscribe to; omitted in contexts without one.
+      return blogId ? (
+        <div key={key} className="not-prose my-4 mx-auto max-w-[65ch]">
+          <SubscribeForm blogId={blogId} />
+        </div>
+      ) : null
     default:
       return <Fragment key={key}>{kids}</Fragment>
   }
@@ -70,7 +78,7 @@ function renderNode(node, key) {
 // Keep text at a readable line length while images/slideshows/maps can still go wider.
 const READABLE = '[&>:is(p,h1,h2,h3,h4,ul,ol,blockquote,hr)]:max-w-[65ch] [&>:is(p,h1,h2,h3,h4,ul,ol,blockquote,hr)]:mx-auto'
 
-export default function PostContent({ content, className = '', emptyMessage = 'No content.', emptyClassName = 'italic text-gray-400' }) {
+export default function PostContent({ content, blogId, className = '', emptyMessage = 'No content.', emptyClassName = 'italic text-gray-400' }) {
   if (!content) return <p className={emptyClassName}>{emptyMessage}</p>
-  return <div className={`${READABLE} ${className}`}>{renderNode(content, 'root')}</div>
+  return <div className={`${READABLE} ${className}`}>{renderNode(content, 'root', blogId)}</div>
 }

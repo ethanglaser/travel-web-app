@@ -130,6 +130,7 @@ export default function PostPage() {
 
         <PostContent
           content={post.content}
+          blogId={post.blog_id}
           className="mt-8 prose max-w-none
             [&_img]:rounded-lg [&_img]:max-w-full
             [&_a]:text-indigo-400 [&_a]:underline

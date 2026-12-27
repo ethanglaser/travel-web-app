@@ -948,3 +948,10 @@ end;
 $$;
 revoke all on function public.blog_audience(uuid) from public, anon;
 grant execute on function public.blog_audience(uuid) to authenticated;
+
+-- ── First-run walkthrough ──────────────────────────────────────────────────
+-- New accounts see a short tour once. Adding the column with default true marks
+-- every EXISTING account as done; the default is then flipped so accounts
+-- created from now on start at false and see the tour.
+alter table public.profiles add column if not exists walkthrough_done boolean not null default true;
+alter table public.profiles alter column walkthrough_done set default false;

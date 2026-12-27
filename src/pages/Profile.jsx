@@ -3,11 +3,13 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import BlogSettings from '../components/blog/BlogSettings'
 import FeedbackButton from '../components/feedback/FeedbackButton'
+import Walkthrough from '../components/onboarding/Walkthrough'
 import { MapPin, BookOpen, PenLine, LogOut, Edit3, Check, Mail } from 'lucide-react'
 
 export default function Profile() {
   const { user, profile, setProfile, blogs, blogsLoaded } = useAuth()
   const [stats, setStats] = useState({ posts: 0, plans: 0, locations: 0 })
+  const [showTour, setShowTour] = useState(false)
   const [editingUsername, setEditingUsername] = useState(false)
   const [username, setUsername] = useState('')
   const [bio, setBio] = useState('')
@@ -177,12 +179,17 @@ export default function Profile() {
 
         <BlogSettings />
 
-        <div className="text-center mb-4">
+        <div className="text-center mb-4 space-x-4">
+          <button onClick={() => setShowTour(true)} className="text-sm text-indigo-600 hover:text-indigo-700 underline underline-offset-2">
+            Take the tour
+          </button>
           <FeedbackButton
             label="Send feedback or ideas"
             className="text-sm text-indigo-600 hover:text-indigo-700 underline underline-offset-2"
           />
         </div>
+
+        {showTour && <Walkthrough onClose={() => setShowTour(false)} />}
 
         <button
           onClick={signOut}

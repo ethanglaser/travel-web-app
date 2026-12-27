@@ -86,6 +86,7 @@ export default function PostCard({ post, authors = [], href, isExpanded, isLinke
           )}
           <PostContent
             content={post.content}
+            blogId={post.blog_id}
             className="px-5 pb-6 pt-1 prose prose-sm max-w-none
               [&_img]:rounded-lg [&_img]:max-w-full
               [&_a]:text-indigo-400 [&_a]:underline

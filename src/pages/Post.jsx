@@ -484,6 +484,7 @@ export default function Post() {
                 <div className="border-t border-gray-100">
                   <PostContent
                     content={post.content}
+                    blogId={post.blog_id}
                     className="px-4 pt-3 prose prose-sm max-w-none [&_img]:rounded-lg [&_img]:max-w-full [&_a]:text-indigo-600 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-indigo-200 [&_blockquote]:pl-3 [&_blockquote]:text-gray-600"
                     emptyClassName="px-4 pt-3 text-gray-400 italic"
                   />
