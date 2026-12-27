@@ -8,7 +8,7 @@ import PostLocationsEditor from '../components/post/PostLocationsEditor'
 import TagPicker from '../components/post/TagPicker'
 import { PlusCircle, MapPin, MapPinned, ChevronDown, ChevronUp, Trash2, Pencil, ImagePlus, X } from 'lucide-react'
 
-const EMPTY_FORM = { title: '', locations: [], content: null, thumbnailUrl: null, tagIds: [], pinned: false }
+const EMPTY_FORM = { title: '', locations: [], content: null, thumbnailUrl: null, tagIds: [], pinned: false, notify: true }
 
 function hasMiniMap(content) {
   return !!content?.content?.some(node => node.type === 'miniMap')
@@ -162,6 +162,7 @@ export default function Post() {
       thumbnailUrl: post.thumbnail_url ?? null,
       tagIds: (post.tags ?? []).map(t => t.id),
       pinned: post.pinned ?? false,
+      notify: !post.skip_notification,
     })
     setShowForm(true)
   }
@@ -199,6 +200,7 @@ export default function Post() {
       thumbnail_url: form.thumbnailUrl,
       status,
       pinned: form.pinned,
+      skip_notification: !form.notify,
     }).select().single()
 
     if (error) { alert(error.message); return }
@@ -246,9 +248,13 @@ export default function Post() {
       }
     }
 
+    // Subscribers are only emailed on the first publish, so the choice is only
+    // editable (and saved) until the post has gone live.
+    const update = { title: form.title, content: form.content, thumbnail_url: form.thumbnailUrl, status, pinned: form.pinned }
+    if (editingPost.status !== 'published') update.skip_notification = !form.notify
     const { error } = await supabase
       .from('posts')
-      .update({ title: form.title, content: form.content, thumbnail_url: form.thumbnailUrl, status, pinned: form.pinned })
+      .update(update)
       .eq('id', editingPost.id)
 
     if (error) { alert(error.message); return }
@@ -378,7 +384,18 @@ export default function Post() {
               placeholder="Write about your trip…"
             />
 
-            <div className="flex gap-2 justify-end">
+            <div className="flex flex-wrap items-center gap-2 justify-end">
+              {editingPost?.status !== 'published' && (
+                <label className="flex items-center gap-1.5 text-sm text-gray-600 mr-auto cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={form.notify}
+                    onChange={e => setForm(f => ({ ...f, notify: e.target.checked }))}
+                    className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  Email subscribers when published
+                </label>
+              )}
               <button type="button" onClick={closeForm} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900">
                 Cancel
               </button>

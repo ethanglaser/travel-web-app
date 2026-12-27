@@ -896,3 +896,55 @@ alter table public.blogs drop constraint if exists blogs_custom_domain_format;
 alter table public.blogs add constraint blogs_custom_domain_format
   check (custom_domain is null or (custom_domain = lower(custom_domain) and custom_domain ~ '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$' and custom_domain not like 'www.%'));
 create unique index if not exists blogs_custom_domain_key on public.blogs (custom_domain) where custom_domain is not null;
+
+-- ── Skip the "new post" email on publish ───────────────────────────────────
+-- The Publish checkbox "Email subscribers" writes this. notify-subscribers
+-- skips posts where it is true. Only matters on the draft → published change.
+alter table public.posts add column if not exists skip_notification boolean not null default false;
+
+-- ── Feedback / ideas inbox ─────────────────────────────────────────────────
+-- Written only by the submit-feedback edge function (service role), which also
+-- emails the platform owner. RLS on with no policies = private; read it in the
+-- Supabase Table Editor.
+create table if not exists public.feedback (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null default 'other' check (kind in ('ux', 'feature', 'bug', 'other')),
+  message text not null check (char_length(btrim(message)) between 1 and 5000),
+  contact_email text,
+  user_id uuid references auth.users(id) on delete set null,
+  page_url text,
+  user_agent text,
+  ip text,
+  created_at timestamptz default now()
+);
+create index if not exists feedback_ip_idx on public.feedback (ip, created_at);
+alter table public.feedback enable row level security;
+
+-- ── Who follows / subscribes (blog members only) ───────────────────────────
+-- Returns each account follower (username, else email) and each confirmed
+-- email subscriber. security definer because it reads auth.users and
+-- post_subscribers; it checks membership itself.
+create or replace function public.blog_audience(p_blog uuid)
+returns table (kind text, label text, since timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_blog_member(p_blog) then
+    raise exception 'not a member of this blog';
+  end if;
+  return query
+    select 'follower'::text,
+           coalesce('@' || p.username, u.email::text),
+           f.created_at
+    from public.blog_follows f
+    join auth.users u on u.id = f.follower_id
+    left join public.profiles p on p.id = f.follower_id
+    where f.blog_id = p_blog
+    union all
+    select 'email'::text, s.email, s.created_at
+    from public.post_subscribers s
+    where s.blog_id = p_blog and s.confirmed
+    order by 3 desc;
+end;
+$$;
+revoke all on function public.blog_audience(uuid) from public, anon;
+grant execute on function public.blog_audience(uuid) to authenticated;

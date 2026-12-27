@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import BlogSettings from '../components/blog/BlogSettings'
+import FeedbackButton from '../components/feedback/FeedbackButton'
 import { MapPin, BookOpen, PenLine, LogOut, Edit3, Check, Mail } from 'lucide-react'
 
 export default function Profile() {
@@ -175,6 +176,13 @@ export default function Profile() {
         </div>
 
         <BlogSettings />
+
+        <div className="text-center mb-4">
+          <FeedbackButton
+            label="Send feedback or ideas"
+            className="text-sm text-indigo-600 hover:text-indigo-700 underline underline-offset-2"
+          />
+        </div>
 
         <button
           onClick={signOut}

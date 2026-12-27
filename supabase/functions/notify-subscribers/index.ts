@@ -40,6 +40,8 @@ Deno.serve(async (req) => {
 
     const justPublished = record?.status === "published" && oldRecord?.status !== "published";
     if (!justPublished) return new Response("ok", { status: 200 });
+    // The author unchecked "Email subscribers" when publishing.
+    if (record?.skip_notification) return new Response("ok", { status: 200 });
 
     const admin = createClient(
       Deno.env.get("SUPABASE_URL")!,

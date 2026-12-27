@@ -222,6 +222,8 @@ function BlogCard({ blog, canLeave }) {
         </div>
       </div>
 
+      <Audience blogId={blog.id} />
+
       <div>
         <p className="text-xs font-medium text-gray-600 mb-1.5">Invite someone</p>
         {pendingInvites.map(inv => (
@@ -246,6 +248,47 @@ function BlogCard({ blog, canLeave }) {
       </div>
 
       {error && <p className="text-xs text-red-500">{error}</p>}
+    </div>
+  )
+}
+
+// Who follows this blog: accounts that follow it, plus confirmed email
+// subscribers. Only blog members can load this (enforced in the database).
+function Audience({ blogId }) {
+  const [rows, setRows] = useState(null)
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    supabase.rpc('blog_audience', { p_blog: blogId }).then(({ data }) => {
+      if (!cancelled) setRows(data ?? [])
+    })
+    return () => { cancelled = true }
+  }, [blogId])
+
+  if (rows === null) return null
+  const followers = rows.filter(r => r.kind === 'follower')
+  const emails = rows.filter(r => r.kind === 'email')
+
+  return (
+    <div>
+      <button onClick={() => setOpen(o => !o)} className="text-left w-full">
+        <p className="text-xs font-medium text-gray-600">
+          Audience: {followers.length} follower{followers.length === 1 ? '' : 's'} · {emails.length} email subscriber{emails.length === 1 ? '' : 's'}
+          <span className="text-indigo-600 ml-1">{open ? 'hide' : 'show who'}</span>
+        </p>
+      </button>
+      {open && (
+        <div className="mt-1.5 space-y-0.5">
+          {rows.length === 0 && <p className="text-xs text-gray-400">Nobody yet.</p>}
+          {rows.map((r, i) => (
+            <p key={i} className="text-xs text-gray-600 flex justify-between gap-2">
+              <span className="truncate">{r.label}</span>
+              <span className="shrink-0 text-gray-400">{r.kind === 'follower' ? 'follows' : 'email'}</span>
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
