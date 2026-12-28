@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, Sun, Moon } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
-import { PRESETS, ACCENTS, FONTS, resolveTheme, themeStyle } from '../../lib/theme'
+import { PRESETS, ACCENTS, FONTS, BACKGROUNDS, BG_STYLES, resolveTheme, themeStyle, swatchColor } from '../../lib/theme'
 
 // Only keys that differ from the chosen preset are stored, so changing a
 // preset later doesn't leave stale overrides behind.
@@ -12,6 +12,8 @@ function compact(draft) {
   if (t.accent.id !== t.preset.accent) out.accent = t.accent.id
   if (t.font.id !== t.preset.font) out.font = t.font.id
   if (t.mode !== t.preset.mode) out.mode = t.mode
+  if (t.customNeutral) out.neutral = t.neutral
+  if (t.bgStyle !== 'flat') out.bgStyle = t.bgStyle
   return out
 }
 
@@ -133,6 +135,61 @@ export default function ThemePicker({ blog }) {
               </button>
             ))}
           </div>
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[11px] text-gray-500 mb-1">Background color</p>
+        <div className="flex flex-wrap gap-1.5">
+          {BACKGROUNDS.map(b => {
+            const active = t.neutral.h === b.h && t.neutral.s === b.s
+            return (
+              <button
+                key={b.id}
+                type="button"
+                title={b.label}
+                aria-label={b.label}
+                onClick={() => set({ neutral: { h: b.h, s: b.s } })}
+                className="w-7 h-7 rounded-lg border border-black/20 flex items-center justify-center"
+                style={{ background: swatchColor(b, t.mode), boxShadow: active ? '0 0 0 2px white, 0 0 0 4px #111827' : undefined }}
+              >
+                {active && <Check className="w-3.5 h-3.5" style={{ color: t.mode === 'dark' ? 'white' : '#111827' }} />}
+              </button>
+            )
+          })}
+        </div>
+        <div className="grid grid-cols-[4.5rem_1fr] items-center gap-x-2 gap-y-1 mt-2 max-w-xs">
+          <label className="text-[11px] text-gray-500" htmlFor={`hue-${blog.id}`}>Shade</label>
+          <input
+            id={`hue-${blog.id}`}
+            type="range" min="0" max="359" value={t.neutral.h}
+            onChange={e => set({ neutral: { h: Number(e.target.value), s: t.neutral.s || 20 } })}
+            className="w-full h-2 rounded-full appearance-none cursor-pointer"
+            style={{ background: 'linear-gradient(to right, hsl(0 60% 50%), hsl(60 60% 50%), hsl(120 60% 50%), hsl(180 60% 50%), hsl(240 60% 50%), hsl(300 60% 50%), hsl(359 60% 50%))' }}
+          />
+          <label className="text-[11px] text-gray-500" htmlFor={`sat-${blog.id}`}>Color amount</label>
+          <input
+            id={`sat-${blog.id}`}
+            type="range" min="0" max="50" value={t.neutral.s}
+            onChange={e => set({ neutral: { h: t.neutral.h, s: Number(e.target.value) } })}
+            className="w-full accent-gray-700"
+          />
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[11px] text-gray-500 mb-1">Background style</p>
+        <div className="flex flex-wrap gap-1.5">
+          {BG_STYLES.map(b => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => set({ bgStyle: b.id })}
+              className={`px-2.5 py-1 rounded-lg border text-sm ${t.bgStyle === b.id ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 text-gray-700 hover:border-gray-500'}`}
+            >
+              {b.label}
+            </button>
+          ))}
         </div>
       </div>
 

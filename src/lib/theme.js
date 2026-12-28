@@ -23,6 +23,43 @@ export const FONTS = [
   { id: 'journal', label: 'Journal', heading: "'Caveat', cursive", body: "'Lora', Georgia, serif" },
 ]
 
+// Background colors, independent of the preset: each is the tint of the page,
+// surfaces and borders (the `slate` scale). They render darkish in Dark mode and
+// paler in Light mode, so one list serves both.
+export const BACKGROUNDS = [
+  { id: 'navy', label: 'Navy', h: 222, s: 30 },
+  { id: 'ocean', label: 'Ocean', h: 200, s: 32 },
+  { id: 'charcoal', label: 'Charcoal', h: 220, s: 6 },
+  { id: 'neutral', label: 'Neutral', h: 0, s: 0 },
+  { id: 'forest', label: 'Forest', h: 150, s: 16 },
+  { id: 'sage', label: 'Sage', h: 100, s: 18 },
+  { id: 'sand', label: 'Sand', h: 36, s: 30 },
+  { id: 'cream', label: 'Cream', h: 45, s: 14 },
+  { id: 'clay', label: 'Clay', h: 20, s: 22 },
+  { id: 'blush', label: 'Blush', h: 345, s: 20 },
+  { id: 'plum', label: 'Plum', h: 290, s: 18 },
+  { id: 'lavender', label: 'Lavender', h: 255, s: 24 },
+]
+
+// Optional wash laid over the page color. Uses the blog's own colors so it
+// always matches the theme.
+export const BG_STYLES = [
+  { id: 'flat', label: 'Solid' },
+  { id: 'glow', label: 'Glow' },
+  { id: 'wash', label: 'Wash' },
+  { id: 'fade', label: 'Fade' },
+]
+
+function bgImage(id, mode) {
+  const a = mode === 'dark' ? 0.28 : 0.16
+  switch (id) {
+    case 'glow': return `radial-gradient(120% 70% at 50% 0%, rgb(var(--indigo-600) / ${a}), transparent 70%)`
+    case 'wash': return `linear-gradient(155deg, rgb(var(--indigo-600) / ${a}), transparent 55%)`
+    case 'fade': return 'linear-gradient(to bottom, rgb(var(--slate-900)), rgb(var(--slate-950)) 45%)'
+    default: return undefined
+  }
+}
+
 // `neutral` tints the background/surface/border scale (slate); `accent` is an
 // ACCENTS id. Midnight is the original look.
 export const PRESETS = [
@@ -66,7 +103,12 @@ export function resolveTheme(theme) {
   const accent = find(ACCENTS, theme?.accent) ?? find(ACCENTS, preset.accent)
   const font = find(FONTS, theme?.font) ?? find(FONTS, preset.font)
   const mode = theme?.mode === 'light' || theme?.mode === 'dark' ? theme.mode : preset.mode
-  return { preset, accent, font, mode, neutral: preset.neutral }
+  const n = theme?.neutral
+  const customNeutral = n && Number.isFinite(n.h) && Number.isFinite(n.s)
+    ? { h: ((Math.round(n.h) % 360) + 360) % 360, s: Math.min(50, Math.max(0, Math.round(n.s))) }
+    : null
+  const bgStyle = find(BG_STYLES, theme?.bgStyle)?.id ?? 'flat'
+  return { preset, accent, font, mode, neutral: customNeutral ?? preset.neutral, customNeutral: !!customNeutral, bgStyle }
 }
 
 // Inline style (CSS variables) for a blog wrapper. Returns undefined for the
@@ -74,6 +116,7 @@ export function resolveTheme(theme) {
 export function themeStyle(theme) {
   const t = resolveTheme(theme)
   const isDefault = t.preset.id === 'midnight' && t.mode === 'dark' && t.accent.id === 'indigo' && t.font.id === 'sans'
+    && !t.customNeutral && t.bgStyle === 'flat'
   if (isDefault) return undefined
 
   const vars = {}
@@ -87,7 +130,14 @@ export function themeStyle(theme) {
   vars['--font-body'] = t.font.body
   vars.fontFamily = t.font.body
   vars.colorScheme = t.mode
+  const image = bgImage(t.bgStyle, t.mode)
+  if (image) vars.backgroundImage = image
   return vars
+}
+
+// CSS color for a background swatch as it will look in the given mode.
+export function swatchColor(neutral, mode) {
+  return `rgb(${hslToRgb(neutral.h, neutral.s, NEUTRAL_L[mode][950]).join(' ')})`
 }
 
 // Compact description for UI ("Dark · Teal · Storybook").
